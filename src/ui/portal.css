@@ -122,3 +122,27 @@
 .mbp-store__row{display:flex;align-items:center;gap:10px;padding:10px 12px}
 .mbp-store__row img{width:44px;height:44px;border-radius:10px;object-fit:cover;border:1px solid var(--line);background:#fff}
 .mbp-store__row b{flex:1 1 auto}
+
+/* Round 4: courier route map */
+.mbp-route{margin-top:12px}
+.mbp-route__head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.mbp-route__head h2{margin:0}
+.mbp-route__sum{font-size:13px;color:var(--muted);font-weight:600}
+.mbp-route__map{height:320px;border-radius:10px;overflow:hidden;margin:12px 0 8px;background:var(--soft);z-index:0}
+.mbp-route__legend{display:flex;gap:16px;font-size:12.5px;color:var(--muted);margin-bottom:10px}
+.mbp-route__legend span{display:inline-flex;align-items:center;gap:6px}
+.mbp-dot{width:12px;height:12px;border-radius:50%;display:inline-block}
+.mbp-dot--pickup,.mbp-pin--pickup{background:#E8A33D}
+.mbp-dot--drop,.mbp-pin--drop{background:#111}
+.mbp-pin{display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;color:#fff;font:700 13px/1 Heebo,sans-serif;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.mbp-route__actions{margin:0 0 12px}
+.mbp-route__list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.mbp-route__stop{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.mbp-route__num{flex:none;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;color:#fff;background:#111}
+.mbp-route__stop--pickup .mbp-route__num{background:#E8A33D}
+.mbp-route__stop--nopin{opacity:.7}
+.mbp-route__info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:14px}
+.mbp-route__info .mbp-muted{font-size:12.5px}
+.mbp-route__eta{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px;font-size:15px}
+.mbp-route__eta a{font-size:12.5px;font-weight:600;color:inherit}
+@media (max-width:600px){.mbp-route__map{height:260px}}

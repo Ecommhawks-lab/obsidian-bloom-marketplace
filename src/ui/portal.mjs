@@ -245,6 +245,9 @@ export function creatorProfile(ctx, { creator, cities, stripe }) {
             <p class="mbp-help">לשינוי שם החנות צרו קשר – השם מופיע על כל המוצרים.</p></div>
           <div class="mbp-field"><label class="mbp-label" for="mbp-city">עיר</label>
             <select id="mbp-city" name="city">${cities.map((c) => `<option${c === creator.city ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+          <div class="mbp-field"><label class="mbp-label" for="mbp-pickup">כתובת לאיסוף (רחוב ומספר)</label>
+            <input class="mbp-in" id="mbp-pickup" name="pickup_address" maxlength="160" value="${esc(creator.pickup_address || '')}" placeholder="למשל: הרצל 12">
+            <p class="mbp-help">השליחים רואים את הכתובת הזו על המפה כדי לתכנן את מסלול האיסוף. לא מוצגת ללקוחות.</p></div>
           <div class="mbp-field"><label class="mbp-label" for="mbp-bio">כמה מילים עליך</label>
             <textarea id="mbp-bio" name="bio" maxlength="600">${esc(creator.bio || '')}</textarea></div>
           <div class="mbp-field" style="margin:0"><label class="mbp-label" for="mbp-ig">אינסטגרם או אתר</label>
@@ -291,7 +294,26 @@ function deliveryCard(ctx, d, actions = true) {
     </div>` : `<div class="mbp-muted">${dt(d.delivered_at || d.created_at)}${d.paid_out ? ' · שולם' : ''}</div>`}
   </article>`;
 }
-export function courierDashboard(ctx, { courier, open, stats, stripe }) {
+// Route map: every pickup and drop-off of the open deliveries on one map, in the best order to drive them.
+// The order and the times are calculated in the browser (portal-client.js) so they can start from the courier's location.
+function routeCard(stops) {
+  if (!stops.length) return '';
+  const json = esc(JSON.stringify(stops));
+  const missing = stops.filter((s) => s.lat == null).length;
+  return `<div class="mbp-card mbp-route" data-route="${json}">
+      <div class="mbp-route__head"><h2>מסלול מומלץ</h2><span class="mbp-route__sum" data-route-sum></span></div>
+      <div class="mbp-route__map" data-route-map role="img" aria-label="מפת איסופים ומסירות"></div>
+      <div class="mbp-route__legend"><span><i class="mbp-dot mbp-dot--pickup"></i>איסוף מיוצר/ת</span><span><i class="mbp-dot mbp-dot--drop"></i>מסירה ללקוח</span></div>
+      <div class="mbp-actions mbp-route__actions">
+        <button type="button" class="mbp-btn" data-route-locate>חישוב מהמיקום שלי</button>
+        <a class="mbp-btn mbp-btn--ghost" data-route-gmaps href="#" target="_blank" rel="noopener">כל המסלול ב-Google Maps</a>
+      </div>
+      <ol class="mbp-route__list" data-route-list></ol>
+      ${missing ? `<p class="mbp-help">${missing} כתובות לא אותרו על המפה ומופיעות בסוף הרשימה.</p>` : ''}
+      <p class="mbp-help">הסדר מחושב כך שכל איסוף מגיע לפני המסירה שלו, והזמנים משוערים לפי נסיעה ברכב.</p>
+    </div>`;
+}
+export function courierDashboard(ctx, { courier, open, stops = [], stats, stripe }) {
   return layout(ctx, { title: `שלום, ${courier.name}`, nav: 'courier', active: '', body: `
     <div class="mbp-kpis">
       <div class="mbp-kpi"><small>משלוחים פתוחים</small><b>${open.length}</b></div>
@@ -299,6 +321,7 @@ export function courierDashboard(ctx, { courier, open, stats, stripe }) {
       <div class="mbp-kpi"><small>נמסרו החודש</small><b>${stats.month}</b></div>
       <div class="mbp-kpi"><small>יתרה לתשלום</small><b>${ils(stats.owed)}</b></div>
     </div>
+    ${routeCard(stops)}
     <div class="mbp-grid mbp-grid--2" style="margin-top:12px">
       <div class="mbp-col"><div class="mbp-card"><h2>משלוחים שלי</h2>
         ${open.length ? open.map((d) => deliveryCard(ctx, d)).join('') : `<div class="mbp-empty"><b>אין משלוחים פתוחים</b>משלוחים חדשים באזורים שלך יופיעו כאן.</div>`}

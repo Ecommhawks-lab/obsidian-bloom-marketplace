@@ -201,6 +201,161 @@
     });
   });
 
+  /* ---------- courier route map: pickups and drop-offs in the best driving order ---------- */
+  // Map: Leaflet + OpenStreetMap tiles. Driving times: OSRM public router, with a straight-line estimate as fallback.
+  // Order: nearest next stop, where a drop-off can only come after all of its pickups. Then a quick 2-opt pass.
+  (function () {
+    var card = $('[data-route]');
+    if (!card) return;
+    var stops = [];
+    try { stops = JSON.parse(card.getAttribute('data-route') || '[]'); } catch (e) { return; }
+    var mapEl = $('[data-route-map]', card), listEl = $('[data-route-list]', card), sumEl = $('[data-route-sum]', card);
+    var gmaps = $('[data-route-gmaps]', card), locBtn = $('[data-route-locate]', card);
+    var located = stops.filter(function (s) { return s.lat != null && s.lng != null; });
+    var unlocated = stops.filter(function (s) { return s.lat == null || s.lng == null; });
+    var map = null, layer = null, line = null, start = null;
+
+    function km(a, b) {
+      var R = 6371, toR = Math.PI / 180;
+      var dLat = (b.lat - a.lat) * toR, dLng = (b.lng - a.lng) * toR;
+      var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(a.lat * toR) * Math.cos(b.lat * toR) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+      return 2 * R * Math.asin(Math.sqrt(h)) * 1.35; // road distance is roughly 35% longer than a straight line
+    }
+    function feasible(seq) {
+      var seen = {};
+      for (var i = 0; i < seq.length; i++) {
+        var deps = seq[i].after || [];
+        for (var j = 0; j < deps.length; j++) if (!seen[deps[j]] && located.some(function (x) { return x.id === deps[j]; })) return false;
+        seen[seq[i].id] = true;
+      }
+      return true;
+    }
+    function length(seq) {
+      var d = 0, prev = start;
+      seq.forEach(function (s) { if (prev) d += km(prev, s); prev = s; });
+      return d;
+    }
+    function plan() {
+      var left = located.slice(), done = {}, seq = [], cur = start;
+      while (left.length) {
+        var ready = left.filter(function (s) {
+          return (s.after || []).every(function (id) { return done[id] || !located.some(function (x) { return x.id === id; }); });
+        });
+        if (!ready.length) ready = left;
+        var best = ready[0], bestD = Infinity;
+        ready.forEach(function (s) {
+          var d = cur ? km(cur, s) : (s.kind === 'pickup' ? 0 : 1); // with no start point, begin at a pickup
+          if (d < bestD) { bestD = d; best = s; }
+        });
+        seq.push(best); done[best.id] = true; cur = best;
+        left.splice(left.indexOf(best), 1);
+      }
+      // 2-opt: reverse segments when it makes the route shorter and keeps every pickup before its drop-off
+      var improved = true, guard = 0;
+      while (improved && guard++ < 40) {
+        improved = false;
+        for (var i = 0; i < seq.length - 1; i++) {
+          for (var k = i + 1; k < seq.length; k++) {
+            var cand = seq.slice(0, i).concat(seq.slice(i, k + 1).reverse(), seq.slice(k + 1));
+            if (feasible(cand) && length(cand) + 0.05 < length(seq)) { seq = cand; improved = true; }
+          }
+        }
+      }
+      return seq;
+    }
+    function hhmm(d) { return d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Jerusalem' }); }
+    function esc(t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
+    var STOP_MIN = 5; // minutes at each stop (parking, handing over)
+
+    function render(seq, legsSec, geometry) {
+      var t = Date.now(), totalKm = 0, prev = start;
+      listEl.innerHTML = '';
+      seq.forEach(function (s, i) {
+        var legMin = legsSec ? legsSec[i] / 60 : (prev ? km(prev, s) / 35 * 60 : 0);
+        if (prev) totalKm += km(prev, s);
+        t += legMin * 60000;
+        var li = document.createElement('li');
+        li.className = 'mbp-route__stop mbp-route__stop--' + s.kind;
+        var nav = 'https://waze.com/ul?navigate=yes&ll=' + s.lat + ',' + s.lng;
+        li.innerHTML = '<span class="mbp-route__num">' + (i + 1) + '</span>' +
+          '<div class="mbp-route__info"><b>' + (s.kind === 'pickup' ? 'איסוף: ' : 'מסירה: ') + esc(s.title) + '</b>' +
+          '<span class="mbp-muted">' + esc(s.sub) + ' · ' + esc(s.order) + '</span>' +
+          (s.exact ? '' : '<span class="mbp-muted">מיקום לפי עיר בלבד</span>') + '</div>' +
+          '<div class="mbp-route__eta"><b class="mbp-num">' + hhmm(new Date(t)) + '</b><a href="' + nav + '" target="_blank" rel="noopener">ניווט</a></div>';
+        listEl.appendChild(li);
+        t += STOP_MIN * 60000;
+        prev = s;
+      });
+      unlocated.forEach(function (s) {
+        var li = document.createElement('li');
+        li.className = 'mbp-route__stop mbp-route__stop--' + s.kind + ' mbp-route__stop--nopin';
+        li.innerHTML = '<span class="mbp-route__num">?</span><div class="mbp-route__info"><b>' + (s.kind === 'pickup' ? 'איסוף: ' : 'מסירה: ') + esc(s.title) + '</b><span class="mbp-muted">' + esc(s.sub) + ' · ' + esc(s.order) + '</span></div>';
+        listEl.appendChild(li);
+      });
+      var mins = Math.round((t - Date.now()) / 60000);
+      if (sumEl) sumEl.textContent = seq.length + ' עצירות · כ-' + Math.round(totalKm) + ' ק"מ · כ-' + (mins >= 60 ? Math.floor(mins / 60) + ' ש\' ' : '') + (mins % 60) + ' דק\'';
+      // Google Maps link with every stop in order (Google allows up to 9 stops in between)
+      var pts = seq.map(function (s) { return s.lat + ',' + s.lng; });
+      if (gmaps && pts.length) {
+        var dest = pts[pts.length - 1], way = pts.slice(0, -1).slice(-9);
+        gmaps.href = 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + dest +
+          (start ? '&origin=' + start.lat + ',' + start.lng : (way.length ? '&origin=' + way.shift() : '')) +
+          (way.length ? '&waypoints=' + encodeURIComponent(way.join('|')) : '');
+      }
+      if (!map || !window.L) return;
+      layer.clearLayers();
+      if (start) window.L.circleMarker([start.lat, start.lng], { radius: 7, color: '#1a73e8', fillColor: '#1a73e8', fillOpacity: 1 }).addTo(layer).bindTooltip('אני כאן');
+      seq.forEach(function (s, i) {
+        var icon = window.L.divIcon({ className: '', html: '<span class="mbp-pin mbp-pin--' + s.kind + '">' + (i + 1) + '</span>', iconSize: [28, 28], iconAnchor: [14, 14] });
+        window.L.marker([s.lat, s.lng], { icon: icon }).addTo(layer).bindPopup('<b>' + esc(s.title) + '</b><br>' + esc(s.sub));
+      });
+      var path = geometry || (start ? [[start.lat, start.lng]] : []).concat(seq.map(function (s) { return [s.lat, s.lng]; }));
+      if (line) line.remove();
+      line = window.L.polyline(path, { color: '#111', weight: 4, opacity: .75 }).addTo(map);
+      var b = window.L.latLngBounds(path.length ? path : seq.map(function (s) { return [s.lat, s.lng]; }));
+      if (b.isValid()) map.fitBounds(b, { padding: [28, 28], maxZoom: 15 });
+    }
+    function route() {
+      var seq = plan();
+      render(seq, null, null);
+      var pts = (start ? [start] : []).concat(seq);
+      if (pts.length < 2 || pts.length > 25) return;
+      var url = 'https://router.project-osrm.org/route/v1/driving/' + pts.map(function (p) { return p.lng + ',' + p.lat; }).join(';') + '?overview=full&geometries=geojson';
+      fetch(url).then(function (r) { return r.json(); }).then(function (j) {
+        if (!j.routes || !j.routes[0]) return;
+        var legs = j.routes[0].legs.map(function (l) { return l.duration; });
+        if (!start) legs.unshift(0);
+        var geo = j.routes[0].geometry.coordinates.map(function (c) { return [c[1], c[0]]; });
+        render(seq, legs, geo);
+      }).catch(function () { /* keep the straight-line estimate */ });
+    }
+    function boot() {
+      if (window.L && mapEl && located.length) {
+        map = window.L.map(mapEl, { scrollWheelZoom: false, attributionControl: true });
+        window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+        layer = window.L.layerGroup().addTo(map);
+        map.setView([located[0].lat, located[0].lng], 12);
+      } else if (mapEl) {
+        mapEl.hidden = true;
+      }
+      route();
+    }
+    if (locBtn) locBtn.addEventListener('click', function () {
+      if (!navigator.geolocation) { toast('המכשיר לא תומך באיתור מיקום', true); return; }
+      busy(locBtn, true);
+      navigator.geolocation.getCurrentPosition(function (p) {
+        start = { lat: p.coords.latitude, lng: p.coords.longitude };
+        busy(locBtn, false); route();
+      }, function () { busy(locBtn, false); toast('לא הצלחנו לקבל את המיקום. בדקו שהרשאת מיקום מופעלת.', true); }, { enableHighAccuracy: true, timeout: 10000 });
+    });
+    if (window.L) { boot(); return; }
+    var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+    document.head.appendChild(css);
+    var sc = document.createElement('script'); sc.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    sc.onload = boot; sc.onerror = boot;
+    document.head.appendChild(sc);
+  })();
+
   /* ---------- simple client-side filter for long checkbox lists ---------- */
   $all('[data-filter-for]').forEach(function (inp) {
     var box = document.getElementById(inp.getAttribute('data-filter-for'));
