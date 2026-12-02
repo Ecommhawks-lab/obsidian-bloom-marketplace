@@ -114,10 +114,11 @@ proxy.post('/api/apply/:kind', async (c) => {
   } catch (e) { return jfail(c, e); }
 });
 
-proxy.get('/', async (c) => {
+// Registered on '/me' too: the bare app proxy root does not always reach this route.
+const personalArea = async (c) => {
   // "אזור אישי" in the menu: couriers and creators go to their dashboard, everyone else to their account.
   const px = c.get('px');
-  if (!px.customerId) return go(c, '/account/login?return_url=' + encodeURIComponent(px.prefix));
+  if (!px.customerId) return go(c, '/account/login?return_url=' + encodeURIComponent(px.prefix + '/me'));
   const db = makeDb(c.env);
   if (await db.get(`SELECT id FROM mb_couriers WHERE customer_id = ? AND status='approved'`, [px.customerId])) return go(c, `${px.prefix}/courier`);
   if (await db.get(`SELECT id FROM mb_creators WHERE customer_id = ? AND status='approved'`, [px.customerId])) return go(c, `${px.prefix}/creator`);
@@ -129,7 +130,9 @@ proxy.get('/', async (c) => {
     if (await db.get(`SELECT id FROM mb_creators WHERE email = ? AND status='approved'`, [email])) return go(c, `${px.prefix}/creator`);
   }
   return go(c, '/account');
-});
+};
+proxy.get('/', personalArea);
+proxy.get('/me', personalArea);
 
 /* ------------------------------ creator pages ------------------------------ */
 proxy.get('/creator', async (c) => {
