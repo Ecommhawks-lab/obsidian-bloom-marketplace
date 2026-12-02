@@ -493,3 +493,31 @@ export async function creatorStats(db, creatorId) {
     FROM mb_products WHERE creator_id = ?`, [creatorId]);
   return { ...sum, ...counts };
 }
+
+
+/* ------------------------------ map: address -> coordinates ------------------------------ */
+// OpenStreetMap Nominatim (free). Results are cached in mb_geocode so each address is looked up once.
+// Nominatim asks for at most 1 request per second, so uncached lookups are spaced out and capped per page view.
+export async function geocodeMany(db, queries, maxLookups = 8) {
+  const out = {};
+  let lookups = 0;
+  for (const raw of queries) {
+    const q = String(raw || '').trim().replace(/\s+/g, ' ');
+    if (!q || out[q] !== undefined) continue;
+    const hit = await db.get('SELECT lat, lng FROM mb_geocode WHERE q = ?', [q]);
+    if (hit) { out[q] = hit.lat == null ? null : { lat: hit.lat, lng: hit.lng }; continue; }
+    if (lookups >= maxLookups) { out[q] = null; continue; }
+    if (lookups) await new Promise((r) => setTimeout(r, 1100));
+    lookups++;
+    let pt = null;
+    try {
+      const url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=il&accept-language=he&q=' + encodeURIComponent(q);
+      const r = await fetch(url, { headers: { 'User-Agent': 'MercadoBloom/1.0 (courier route map)', 'Accept-Language': 'he' } });
+      if (r.ok) { const j = await r.json(); if (j[0]) pt = { lat: Number(j[0].lat), lng: Number(j[0].lon) }; }
+    } catch (e) { console.error('geocode', q, e); }
+    // Cache misses too (as NULL) so a bad address is not looked up on every visit.
+    await db.run('INSERT OR REPLACE INTO mb_geocode (q, lat, lng) VALUES (?,?,?)', [q, pt ? pt.lat : null, pt ? pt.lng : null]);
+    out[q] = pt;
+  }
+  return out;
+}

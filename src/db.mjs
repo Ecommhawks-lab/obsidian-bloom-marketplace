@@ -178,6 +178,11 @@ export async function ensureSchema(env) {
       application_id INTEGER,
       created_at TEXT NOT NULL DEFAULT (datetime('now')))`);
   // Creator store card (Wolt-style): 4:3 cover / promo image and a short promo line.
+  // Round 4: pickup address for couriers (street + number) and a cache of map coordinates.
+  try { await client.execute('ALTER TABLE mb_creators ADD COLUMN pickup_address TEXT'); } catch { /* already there */ }
+  await client.execute(`CREATE TABLE IF NOT EXISTS mb_geocode (
+      q TEXT PRIMARY KEY, lat REAL, lng REAL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')))`);
   for (const col of ['banner_url TEXT', 'banner_file_id TEXT', 'promo TEXT']) {
     try { await client.execute('ALTER TABLE mb_creators ADD COLUMN ' + col); } catch { /* already there */ }
   }
