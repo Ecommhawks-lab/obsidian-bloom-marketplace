@@ -6,7 +6,7 @@ import { makeDb, categoryList } from '../db.mjs';
 import { verifyProxy, makeAdmin } from '../shopify.mjs';
 import { makeStripe } from '../stripe.mjs';
 import {
-  submitApplication, remainingToday, applyCapacity, creatorStats, setDeliveryStatus, owed, vehicleList,
+  submitApplication, remainingToday, applyCapacity, creatorStats, setDeliveryStatus, owed, vehicleList, geocodeMany,
 } from '../logic.mjs';
 import * as V from '../ui/portal.mjs';
 
@@ -115,12 +115,20 @@ proxy.post('/api/apply/:kind', async (c) => {
 });
 
 proxy.get('/', async (c) => {
+  // "אזור אישי" in the menu: couriers and creators go to their dashboard, everyone else to their account.
   const px = c.get('px');
-  if (px.customerId) {
-    const db = makeDb(c.env);
-    if (await db.get(`SELECT id FROM mb_couriers WHERE customer_id = ? AND status='approved'`, [px.customerId])) return go(c, `${px.prefix}/courier`);
+  if (!px.customerId) return go(c, '/account/login?return_url=' + encodeURIComponent(px.prefix));
+  const db = makeDb(c.env);
+  if (await db.get(`SELECT id FROM mb_couriers WHERE customer_id = ? AND status='approved'`, [px.customerId])) return go(c, `${px.prefix}/courier`);
+  if (await db.get(`SELECT id FROM mb_creators WHERE customer_id = ? AND status='approved'`, [px.customerId])) return go(c, `${px.prefix}/creator`);
+  // Not linked yet: a creator or courier approved by email who has not opened the portal before.
+  let email = '';
+  try { email = (await makeAdmin(c.env).customer(px.customerId))?.email?.toLowerCase() || ''; } catch (e) { console.error(e); }
+  if (email) {
+    if (await db.get(`SELECT id FROM mb_couriers WHERE email = ? AND status='approved'`, [email])) return go(c, `${px.prefix}/courier`);
+    if (await db.get(`SELECT id FROM mb_creators WHERE email = ? AND status='approved'`, [email])) return go(c, `${px.prefix}/creator`);
   }
-  return go(c, `${px.prefix}/creator`);
+  return go(c, '/account');
 });
 
 /* ------------------------------ creator pages ------------------------------ */
@@ -308,9 +316,9 @@ proxy.post('/api/creator/profile', async (c) => {
       }
     }
     const capacity = Math.max(0, Math.min(500, parseInt(b.capacity_daily, 10) || 0));
-    await db.run(`UPDATE mb_creators SET city=?, bio=?, instagram=?, capacity_daily=?, logo_url=?, logo_file_id=?, banner_url=?, banner_file_id=?, promo=? WHERE id=?`,
+    await db.run(`UPDATE mb_creators SET city=?, bio=?, instagram=?, capacity_daily=?, logo_url=?, logo_file_id=?, banner_url=?, banner_file_id=?, promo=?, pickup_address=? WHERE id=?`,
       [String(b.city || cr.city || '').slice(0, 60), String(b.bio || '').slice(0, 600), String(b.instagram || '').slice(0, 200), capacity, logoUrl, logoFile,
-       bannerUrl, bannerFile, String(b.promo || '').slice(0, 60), cr.id]);
+       bannerUrl, bannerFile, String(b.promo || '').slice(0, 60), String(b.pickup_address ?? cr.pickup_address ?? '').slice(0, 160), cr.id]);
     const fresh = await db.get('SELECT * FROM mb_creators WHERE id = ?', [cr.id]);
     try { await admin.upsertCreatorEntry(fresh, true); } catch (e) { console.error(e); }
     if (capacity !== cr.capacity_daily) await applyCapacity(c.env, cr.id).catch((e) => console.error(e));
@@ -331,13 +339,34 @@ proxy.post('/api/creator/stripe', async (c) => {
 
 /* ------------------------------ courier ------------------------------ */
 async function withPickups(db, list) {
-  const names = Object.fromEntries((await db.all('SELECT id, name, city, phone FROM mb_creators')).map((r) => [r.id, r]));
+  const names = Object.fromEntries((await db.all('SELECT id, name, city, phone, pickup_address FROM mb_creators')).map((r) => [r.id, r]));
   for (const d of list) {
     const o = await db.get('SELECT creator_ids FROM mb_orders WHERE order_id = ?', [d.order_id]);
     d.address = J(d.address, {});
     d.pickups = (J(o?.creator_ids, []) || []).map((id) => names[id]).filter(Boolean);
   }
   return list;
+}
+// Stops for the route map: every pickup (creator) and every drop-off (customer) of the open deliveries.
+async function routeStops(db, open) {
+  const stops = [];
+  const pickupAddr = (p) => [p.pickup_address, p.city].filter(Boolean).join(', ');
+  const dropAddr = (a) => [a.address1, a.city].filter(Boolean).join(', ');
+  for (const d of open) {
+    const deps = [];
+    if (d.status !== 'picked_up') {
+      for (const p of d.pickups || []) {
+        const id = `p${d.id}-${stops.length}`;
+        deps.push(id);
+        stops.push({ id, kind: 'pickup', delivery: d.id, order: d.order_name, title: p.name, sub: pickupAddr(p), phone: p.phone || '', q: pickupAddr(p), exact: !!p.pickup_address });
+      }
+    }
+    const a = d.address || {};
+    stops.push({ id: `d${d.id}`, kind: 'drop', delivery: d.id, order: d.order_name, title: d.customer_name || d.order_name, sub: [a.address1, a.address2, a.city].filter(Boolean).join(', '), phone: d.phone || '', q: dropAddr(a), exact: !!a.address1, after: deps });
+  }
+  const pts = await geocodeMany(db, stops.map((s) => s.q));
+  for (const s of stops) { const p = pts[String(s.q || '').trim().replace(/\s+/g, ' ')]; if (p) { s.lat = p.lat; s.lng = p.lng; } delete s.q; }
+  return stops;
 }
 proxy.get('/courier', async (c) => {
   const k = await gate(c, 'courier'); if (k instanceof Response) return k;
@@ -346,8 +375,10 @@ proxy.get('/courier', async (c) => {
   const open = await withPickups(db, await db.all(`SELECT * FROM mb_deliveries WHERE courier_id = ? AND status IN ('assigned','picked_up','failed') ORDER BY id`, [k.id]));
   const today = (await db.get(`SELECT COUNT(*) n FROM mb_deliveries WHERE courier_id = ? AND status='delivered' AND delivered_at >= date('now')`, [k.id])).n;
   const month = (await db.get(`SELECT COUNT(*) n FROM mb_deliveries WHERE courier_id = ? AND status='delivered' AND delivered_at >= date('now','start of month')`, [k.id])).n;
+  let stops = [];
+  try { stops = await routeStops(db, open); } catch (e) { console.error('route', e); }
   return liquid(c, V.courierDashboard(ctxOf(c, { who: k.areas.slice(0, 4).join(', ') }), {
-    courier: k, open, stats: { today, month, owed: await owed(db, 'courier', k.id) }, stripe: await stripeState(c.env, k.stripe_account_id),
+    courier: k, open, stops, stats: { today, month, owed: await owed(db, 'courier', k.id) }, stripe: await stripeState(c.env, k.stripe_account_id),
   }));
 });
 proxy.get('/courier/history', async (c) => {
