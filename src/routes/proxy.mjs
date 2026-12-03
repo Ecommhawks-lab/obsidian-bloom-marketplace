@@ -380,8 +380,14 @@ proxy.get('/courier', async (c) => {
   const month = (await db.get(`SELECT COUNT(*) n FROM mb_deliveries WHERE courier_id = ? AND status='delivered' AND delivered_at >= date('now','start of month')`, [k.id])).n;
   let stops = [];
   try { stops = await routeStops(db, open); } catch (e) { console.error('route', e); }
+  // The map is always shown. With no open deliveries it shows the courier's areas, so the courier sees it from day one.
+  let areas = [];
+  try {
+    const pts = await geocodeMany(db, k.areas.slice(0, 8));
+    areas = k.areas.slice(0, 8).map((name) => ({ name, ...(pts[String(name || '').trim().replace(/\s+/g, ' ')] || {}) })).filter((a) => a.lat != null);
+  } catch (e) { console.error('areas', e); }
   return liquid(c, V.courierDashboard(ctxOf(c, { who: k.areas.slice(0, 4).join(', ') }), {
-    courier: k, open, stops, stats: { today, month, owed: await owed(db, 'courier', k.id) }, stripe: await stripeState(c.env, k.stripe_account_id),
+    courier: k, open, stops, areas, stats: { today, month, owed: await owed(db, 'courier', k.id) }, stripe: await stripeState(c.env, k.stripe_account_id),
   }));
 });
 proxy.get('/courier/history', async (c) => {
