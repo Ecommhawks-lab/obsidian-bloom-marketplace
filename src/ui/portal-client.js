@@ -269,6 +269,7 @@
 
     function render(seq, legsSec, geometry) {
       var t = Date.now(), totalKm = 0, prev = start;
+      if (!listEl) return;
       listEl.innerHTML = '';
       seq.forEach(function (s, i) {
         var legMin = legsSec ? legsSec[i] / 60 : (prev ? km(prev, s) / 35 * 60 : 0);
@@ -329,16 +330,30 @@
         render(seq, legs, geo);
       }).catch(function () { /* keep the straight-line estimate */ });
     }
+    var areas = [];
+    try { areas = JSON.parse(card.getAttribute('data-route-areas') || '[]'); } catch (e) { areas = []; }
     function boot() {
-      if (window.L && mapEl && located.length) {
+      if (window.L && mapEl) {
         map = window.L.map(mapEl, { scrollWheelZoom: false, attributionControl: true });
         window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
         layer = window.L.layerGroup().addTo(map);
-        map.setView([located[0].lat, located[0].lng], 12);
-      } else if (mapEl) {
+        if (located.length) {
+          map.setView([located[0].lat, located[0].lng], 12);
+        } else if (areas.length) {
+          // No deliveries yet: show the courier's areas so the map is never empty
+          areas.forEach(function (a) {
+            window.L.circle([a.lat, a.lng], { radius: 2500, color: '#111', weight: 1, fillColor: '#111', fillOpacity: .08 }).addTo(layer).bindTooltip(esc(a.name), { permanent: true, direction: 'center', className: 'mbp-area-label' });
+          });
+          var ab = window.L.latLngBounds(areas.map(function (a) { return [a.lat, a.lng]; }));
+          if (areas.length === 1) map.setView([areas[0].lat, areas[0].lng], 12); else map.fitBounds(ab, { padding: [40, 40], maxZoom: 13 });
+        } else {
+          map.setView([32.0853, 34.7818], 11); // Tel Aviv
+        }
+        setTimeout(function () { map.invalidateSize(); }, 250);
+      } else if (mapEl && !located.length) {
         mapEl.hidden = true;
       }
-      route();
+      if (located.length || unlocated.length) route();
     }
     if (locBtn) locBtn.addEventListener('click', function () {
       if (!navigator.geolocation) { toast('המכשיר לא תומך באיתור מיקום', true); return; }
