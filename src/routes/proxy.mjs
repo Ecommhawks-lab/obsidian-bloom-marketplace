@@ -7,6 +7,7 @@ import { verifyProxy, makeAdmin } from '../shopify.mjs';
 import { makeStripe } from '../stripe.mjs';
 import {
   submitApplication, remainingToday, applyCapacity, creatorStats, setDeliveryStatus, owed, vehicleList, geocodeMany,
+  acceptOffer, declineOffer, setPrep, PREP_CHOICES,
 } from '../logic.mjs';
 import * as V from '../ui/portal.mjs';
 
@@ -141,8 +142,13 @@ proxy.get('/creator', async (c) => {
   const recent = await db.all(`SELECT o.order_name, o.city, o.created_at, e.net_cents FROM mb_earnings e JOIN mb_orders o ON o.order_id = e.order_id
      WHERE e.creator_id = ? ORDER BY o.created_at DESC LIMIT 6`, [cr.id]);
   const flash = c.req.query('stripe') === 'done' ? '<div class="mbp-banner">פרטי התשלום עודכנו. תודה!</div>' : '';
+  const todo = await db.get(`SELECT
+      COALESCE(SUM(CASE WHEN p.status = 'new' AND COALESCE(d.status,'unassigned') IN ('unassigned','assigned') THEN 1 ELSE 0 END),0) fresh,
+      COALESCE(SUM(CASE WHEN p.status = 'accepted' AND COALESCE(d.status,'unassigned') IN ('unassigned','assigned') THEN 1 ELSE 0 END),0) cooking,
+      COALESCE(SUM(CASE WHEN p.status = 'ready' AND COALESCE(d.status,'unassigned') IN ('unassigned','assigned') THEN 1 ELSE 0 END),0) waiting
+    FROM mb_prep p LEFT JOIN mb_deliveries d ON d.order_id = p.order_id WHERE p.creator_id = ?`, [cr.id]);
   return liquid(c, V.creatorDashboard(ctxOf(c, { who: cr.city, flash }), {
-    creator: cr, stats: await creatorStats(db, cr.id), remaining: await remainingToday(db, cr), recent,
+    creator: cr, stats: await creatorStats(db, cr.id), remaining: await remainingToday(db, cr), recent, todo, notes: await notesFor(db, 'creator', cr.id),
     stripe: await stripeState(c.env, cr.stripe_account_id),
   }));
 });
@@ -169,17 +175,56 @@ proxy.get('/creator/products/new', (c) => editorPage(c, null));
 proxy.get('/creator/products/:id', (c) => editorPage(c, Number(c.req.param('id'))));
 proxy.get('/creator/orders', async (c) => {
   const cr = await gate(c, 'creator'); if (cr instanceof Response) return cr;
-  const db = makeDb(c.env);
-  const rows = await db.all(`SELECT o.*, e.net_cents, e.paid_out, d.status delivery_status FROM mb_earnings e
-     JOIN mb_orders o ON o.order_id = e.order_id LEFT JOIN mb_deliveries d ON d.order_id = o.order_id
-     WHERE e.creator_id = ? ORDER BY o.created_at DESC LIMIT 100`, [cr.id]);
-  const orders = rows.map((o) => ({ ...o, items: (J(o.line_items, []) || []).filter((l) => l.creator_id === cr.id) }));
-  return liquid(c, V.creatorOrders(ctxOf(c), { orders }));
+  return liquid(c, V.creatorOrders(ctxOf(c), await creatorOrdersData(makeDb(c.env), cr)));
+});
+// Everything the creator needs per order: items, preparation, delivery step, courier card, money breakdown.
+async function creatorOrdersData(db, cr) {
+  const rows = await db.all(`SELECT o.*, e.gross_cents, e.commission_cents, e.net_cents, e.paid_out,
+       d.id delivery_id, d.status delivery_status, d.offered_at, d.assigned_at, d.picked_at, d.on_way_at, d.delivered_at, d.deliver_on, d.courier_id,
+       p.status prep_status, p.prep_minutes, p.accepted_at, p.ready_by, p.ready_at
+     FROM mb_earnings e JOIN mb_orders o ON o.order_id = e.order_id
+     LEFT JOIN mb_deliveries d ON d.order_id = o.order_id
+     LEFT JOIN mb_prep p ON p.order_id = o.order_id AND p.creator_id = e.creator_id
+     WHERE e.creator_id = ? ORDER BY o.created_at DESC LIMIT 150`, [cr.id]);
+  const couriers = {};
+  for (const o of rows) {
+    if (o.courier_id && !couriers[o.courier_id]) couriers[o.courier_id] = await db.get('SELECT id, name, phone, vehicle FROM mb_couriers WHERE id = ?', [o.courier_id]);
+    o.courier = o.courier_id ? couriers[o.courier_id] : null;
+    o.items = (J(o.line_items, []) || []).filter((l) => l.creator_id === cr.id);
+    o.prep_status = o.prep_status || (o.delivery_status && o.delivery_status !== 'unassigned' && o.delivery_status !== 'assigned' ? 'ready' : 'new');
+  }
+  return { orders: rows, creator: cr };
+}
+proxy.post('/api/creator/orders/:order/:step', async (c) => {
+  const cr = await apiGate(c, 'creator'); if (!cr) return c.res;
+  try { return c.json(await setPrep(c.env, cr.id, c.req.param('order'), c.req.param('step'))); } catch (e) { return jfail(c, e); }
 });
 proxy.get('/creator/profile', async (c) => {
   const cr = await gate(c, 'creator'); if (cr instanceof Response) return cr;
   return liquid(c, V.creatorProfile(ctxOf(c), { creator: cr, cities: await cityList(c.env), stripe: await stripeState(c.env, cr.stripe_account_id) }));
 });
+
+/* ------------------------------ notifications (both areas) ------------------------------ */
+// The page polls this every ~30 s: new items show as a toast (and a browser notification when allowed).
+proxy.get('/api/notes/:party', async (c) => {
+  const party = c.req.param('party') === 'courier' ? 'courier' : 'creator';
+  const who = await apiGate(c, party); if (!who) return c.res;
+  const db = makeDb(c.env);
+  const after = Number(c.req.query('after') || 0) || 0;
+  const items = await db.all(`SELECT id, title, body, url, read_at, created_at FROM mb_notes WHERE party = ? AND party_id = ? AND id > ? ORDER BY id DESC LIMIT 30`, [party, who.id, after]);
+  const unread = (await db.get(`SELECT COUNT(*) n FROM mb_notes WHERE party = ? AND party_id = ? AND read_at IS NULL`, [party, who.id])).n;
+  return c.json({ ok: true, items, unread });
+});
+proxy.post('/api/notes/:party/read', async (c) => {
+  const party = c.req.param('party') === 'courier' ? 'courier' : 'creator';
+  const who = await apiGate(c, party); if (!who) return c.res;
+  await makeDb(c.env).run(`UPDATE mb_notes SET read_at = datetime('now') WHERE party = ? AND party_id = ? AND read_at IS NULL`, [party, who.id]);
+  return c.json({ ok: true });
+});
+async function notesFor(db, party, id) {
+  const items = await db.all(`SELECT id, title, body, url, read_at, created_at FROM mb_notes WHERE party = ? AND party_id = ? ORDER BY id DESC LIMIT 15`, [party, id]);
+  return { items, unread: items.filter((n) => !n.read_at).length, last: items[0]?.id || 0 };
+}
 
 /* ------------------------------ creator API ------------------------------ */
 function parseProduct(b, uplift, categories) {
@@ -203,7 +248,8 @@ function parseProduct(b, uplift, categories) {
   const description = String(b.description || '').slice(0, 5000);
   const shipping = b.shipping === 'paid' ? 'paid' : 'free';
   const cost = b.cost === '' || b.cost == null ? null : n(b.cost);
-  return { title, option, price, compareAt, tags, category, suggest, description, uplift, shipping, cost, stock: option ? null : stockOf(b.stock) };
+  const prep = PREP_CHOICES.includes(Number(b.prep_minutes)) ? Number(b.prep_minutes) : null;
+  return { title, option, price, compareAt, tags, category, suggest, description, uplift, shipping, cost, prep, stock: option ? null : stockOf(b.stock) };
 }
 const toHtml = (t) => t.split(/\n{2,}/).map((p) => `<p>${V.esc(p).replace(/\n/g, '<br>')}</p>`).join('');
 
@@ -242,8 +288,13 @@ export async function saveProduct(env, cr, id, b, opts = {}) {
   try { await makeAdmin(env).setDeliveryMode(result.variantIds, false, delivery); }
   catch (e) { console.error('delivery profile', e); warning = ' (הגדרת המשלוח תושלם על ידינו)'; }
   const status = opts.keepStatus && existing ? existing.status : live ? 'edited' : 'pending';
+  // Preparation time the creator commits to: the admin approves or declines it; a change goes back to review.
+  const before = J(existing?.data, {}) || {};
+  const prepSame = p.prep === (before.prep_minutes ?? null);
+  const prepStatus = p.prep == null ? null : prepSame && before.prep_status ? before.prep_status : 'pending';
   const data = JSON.stringify({ description: p.description, category: p.category, categorySuggest: p.suggest, tags: p.tags, price: p.price,
-    compareAt: p.compareAt, option: p.option, stock: p.stock, shipping: p.shipping, cost: p.cost, ship_v: 2 });
+    compareAt: p.compareAt, option: p.option, stock: p.stock, shipping: p.shipping, cost: p.cost, ship_v: 2,
+    prep_minutes: p.prep, prep_status: prepStatus, prep_note: prepSame ? (before.prep_note || '') : '' });
   if (existing) {
     await db.run(`UPDATE mb_products SET title=?, data=?, creator_price=?, list_price=?, image_url=COALESCE(?, image_url), handle=?, status=?, reject_reason=NULL, updated_at=datetime('now') WHERE id=?`,
       [p.title, data, p.price, add(p.price), result.image, result.handle, status, existing.id]);
@@ -268,7 +319,7 @@ export async function migratePaidShipping(env) {
     try {
       await saveProduct(env, cr, row.id, { title: row.title, description: d.description || '', category: d.category, categorySuggest: d.categorySuggest,
         tags: (d.tags || []).join(', '), price: d.price ?? row.creator_price, compareAt: d.compareAt, option: d.option, stock: d.stock,
-        shipping: 'paid', cost: d.cost }, { keepStatus: true });
+        shipping: 'paid', cost: d.cost, prep_minutes: d.prep_minutes }, { keepStatus: true });
       n++;
     } catch (e) { console.error('migrate paid shipping', row.id, e); return n; } // retried next hour
   }
@@ -342,42 +393,92 @@ proxy.post('/api/creator/stripe', async (c) => {
 
 /* ------------------------------ courier ------------------------------ */
 async function withPickups(db, list) {
-  const names = Object.fromEntries((await db.all('SELECT id, name, city, phone, pickup_address FROM mb_creators')).map((r) => [r.id, r]));
+  const names = Object.fromEntries((await db.all('SELECT id, name, city, phone, pickup_address, logo_url FROM mb_creators')).map((r) => [r.id, r]));
   for (const d of list) {
-    const o = await db.get('SELECT creator_ids FROM mb_orders WHERE order_id = ?', [d.order_id]);
+    const o = await db.get('SELECT creator_ids, line_items FROM mb_orders WHERE order_id = ?', [d.order_id]);
+    const prep = Object.fromEntries((await db.all('SELECT * FROM mb_prep WHERE order_id = ?', [d.order_id])).map((p) => [p.creator_id, p]));
+    const items = J(o?.line_items, []) || [];
     d.address = J(d.address, {});
-    d.pickups = (J(o?.creator_ids, []) || []).map((id) => names[id]).filter(Boolean);
+    d.pickups = (J(o?.creator_ids, []) || []).map((id) => names[id] && { ...names[id], prep: prep[id] || null,
+      items: items.filter((l) => l.creator_id === id) }).filter(Boolean);
+    d.items = items;
   }
   return list;
 }
-// Stops for the route map: every pickup (creator) and every drop-off (customer) of the open deliveries.
+const pickupAddr = (p) => [p.pickup_address, p.city].filter(Boolean).join(', ');
+const dropAddr = (a) => [a.address1, a.city].filter(Boolean).join(', ');
+const before = (d) => ['assigned', 'failed'].includes(d.status) && !d.picked_at; // still has to collect it
+// Stops for the route map and the step strip: pickups first (one stop per creator, even with several orders),
+// then every drop-off. Coordinates are added when the address could be found.
 async function routeStops(db, open) {
   const stops = [];
-  const pickupAddr = (p) => [p.pickup_address, p.city].filter(Boolean).join(', ');
-  const dropAddr = (a) => [a.address1, a.city].filter(Boolean).join(', ');
+  const byCreator = {};
   for (const d of open) {
     const deps = [];
-    if (d.status !== 'picked_up') {
+    if (before(d)) {
       for (const p of d.pickups || []) {
-        const id = `p${d.id}-${stops.length}`;
-        deps.push(id);
-        stops.push({ id, kind: 'pickup', delivery: d.id, order: d.order_name, title: p.name, sub: pickupAddr(p), phone: p.phone || '', q: pickupAddr(p), exact: !!p.pickup_address });
+        let st = byCreator[p.id];
+        if (!st) {
+          st = byCreator[p.id] = { id: `p${p.id}`, kind: 'pickup', creator: p.id, title: p.name, sub: pickupAddr(p), phone: p.phone || '', logo: p.logo_url || '',
+            q: pickupAddr(p), exact: !!p.pickup_address, orders: [] };
+          stops.push(st);
+        }
+        st.orders.push({ delivery: d.id, order: d.order_name, prep: p.prep, items: p.items.map((i) => `${i.qty} × ${i.title}${i.variant && i.variant !== 'Default Title' ? ' (' + i.variant + ')' : ''}`) });
+        deps.push(st.id);
       }
     }
     const a = d.address || {};
-    stops.push({ id: `d${d.id}`, kind: 'drop', delivery: d.id, order: d.order_name, title: d.customer_name || d.order_name, sub: [a.address1, a.address2, a.city].filter(Boolean).join(', '), phone: d.phone || '', q: dropAddr(a), exact: !!a.address1, after: deps });
+    stops.push({ id: `d${d.id}`, kind: 'drop', delivery: d.id, order: d.order_name, status: d.status, title: d.customer_name || d.order_name,
+      sub: [a.address1, a.address2, a.city].filter(Boolean).join(', '), phone: d.phone || '', q: dropAddr(a), exact: !!a.address1, after: deps });
   }
   const pts = await geocodeMany(db, stops.map((s) => s.q));
-  for (const s of stops) { const p = pts[String(s.q || '').trim().replace(/\s+/g, ' ')]; if (p) { s.lat = p.lat; s.lng = p.lng; } delete s.q; }
-  return stops;
+  for (const s of stops) { const p = pts[String(s.q || '').trim().replace(/\s+/g, ' ')]; if (p) { s.lat = p.lat; s.lng = p.lng; } s.addr = s.q; delete s.q; }
+  return orderStops(stops);
+}
+// Driving order: nearest next stop, a drop-off only after all of its pickups. Stops without coordinates keep their place at the end of their kind.
+function orderStops(stops) {
+  const km = (a, b) => Math.hypot((a.lat - b.lat) * 111, (a.lng - b.lng) * 94);
+  const left = stops.slice(), out = [], done = new Set();
+  let cur = null;
+  while (left.length) {
+    const ready = left.filter((s) => (s.after || []).every((id) => done.has(id)));
+    const pool = ready.length ? ready : left;
+    const pick = pool.filter((s) => s.kind === 'pickup').length ? pool.filter((s) => s.kind === 'pickup') : pool;
+    let best = pick[0];
+    if (cur && cur.lat != null) {
+      let bd = Infinity;
+      for (const s of pick) { const dd = s.lat != null ? km(cur, s) : 1e6; if (dd < bd) { bd = dd; best = s; } }
+    }
+    out.push(best); done.add(best.id); cur = best.lat != null ? best : cur;
+    left.splice(left.indexOf(best), 1);
+  }
+  return out;
+}
+// Earnings by Israeli calendar day / last 7 days / calendar month (times are stored in UTC).
+function israelStarts() {
+  const now = new Date();
+  const off = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Jerusalem' })) - new Date(now.toLocaleString('en-US', { timeZone: 'UTC' }));
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+  const at = (iso) => new Date(Date.parse(iso + 'T00:00:00Z') - off).toISOString().replace('T', ' ').slice(0, 19);
+  const d0 = Date.parse(day + 'T00:00:00Z');
+  return { day: at(day), week: at(new Date(d0 - 6 * 864e5).toISOString().slice(0, 10)), month: at(day.slice(0, 8) + '01') };
+}
+async function courierMoney(db, id) {
+  const t = israelStarts();
+  return db.get(`SELECT
+      COALESCE(SUM(CASE WHEN delivered_at >= ? THEN fee_cents END),0) day_c, COALESCE(SUM(CASE WHEN delivered_at >= ? THEN 1 END),0) day_n,
+      COALESCE(SUM(CASE WHEN delivered_at >= ? THEN fee_cents END),0) week_c, COALESCE(SUM(CASE WHEN delivered_at >= ? THEN 1 END),0) week_n,
+      COALESCE(SUM(CASE WHEN delivered_at >= ? THEN fee_cents END),0) month_c, COALESCE(SUM(CASE WHEN delivered_at >= ? THEN 1 END),0) month_n
+    FROM mb_deliveries WHERE courier_id = ? AND status = 'delivered'`, [t.day, t.day, t.week, t.week, t.month, t.month, id]);
 }
 proxy.get('/courier', async (c) => {
   const k = await gate(c, 'courier'); if (k instanceof Response) return k;
   const db = makeDb(c.env);
   k.areas = J(k.areas, []);
-  const open = await withPickups(db, await db.all(`SELECT * FROM mb_deliveries WHERE courier_id = ? AND status IN ('assigned','picked_up','failed') ORDER BY id`, [k.id]));
-  const today = (await db.get(`SELECT COUNT(*) n FROM mb_deliveries WHERE courier_id = ? AND status='delivered' AND delivered_at >= date('now')`, [k.id])).n;
-  const month = (await db.get(`SELECT COUNT(*) n FROM mb_deliveries WHERE courier_id = ? AND status='delivered' AND delivered_at >= date('now','start of month')`, [k.id])).n;
+  const open = await withPickups(db, await db.all(`SELECT * FROM mb_deliveries WHERE courier_id = ? AND status IN ('assigned','picked_up','on_way','failed') ORDER BY id`, [k.id]));
+  const offers = await withPickups(db, await db.all(`SELECT d.* FROM mb_offers o JOIN mb_deliveries d ON d.id = o.delivery_id
+     WHERE o.courier_id = ? AND o.status = 'sent' AND d.status = 'unassigned' AND d.courier_id IS NULL ORDER BY d.id`, [k.id]));
+  for (const d of offers) if (k.fee_ils != null) d.fee_cents = Math.round(Number(k.fee_ils) * 100);
   let stops = [];
   try { stops = await routeStops(db, open); } catch (e) { console.error('route', e); }
   // The map is always shown. With no open deliveries it shows the courier's areas, so the courier sees it from day one.
@@ -387,8 +488,18 @@ proxy.get('/courier', async (c) => {
     areas = k.areas.slice(0, 8).map((name) => ({ name, ...(pts[String(name || '').trim().replace(/\s+/g, ' ')] || {}) })).filter((a) => a.lat != null);
   } catch (e) { console.error('areas', e); }
   return liquid(c, V.courierDashboard(ctxOf(c, { who: k.areas.slice(0, 4).join(', ') }), {
-    courier: k, open, stops, areas, stats: { today, month, owed: await owed(db, 'courier', k.id) }, stripe: await stripeState(c.env, k.stripe_account_id),
+    courier: k, open, offers, stops, areas, money: await courierMoney(db, k.id), stats: { owed: await owed(db, 'courier', k.id) },
+    stripe: await stripeState(c.env, k.stripe_account_id), notes: await notesFor(db, 'courier', k.id),
   }));
+});
+proxy.post('/api/courier/offers/:id/:action', async (c) => {
+  const k = await apiGate(c, 'courier'); if (!k) return c.res;
+  const id = Number(c.req.param('id'));
+  try {
+    if (c.req.param('action') === 'accept') return c.json(await acceptOffer(c.env, id, k.id));
+    if (c.req.param('action') === 'decline') return c.json(await declineOffer(c.env, id, k.id));
+    return jfail(c, 'פעולה לא מוכרת');
+  } catch (e) { return jfail(c, e); }
 });
 proxy.get('/courier/history', async (c) => {
   const k = await gate(c, 'courier'); if (k instanceof Response) return k;
@@ -403,8 +514,19 @@ proxy.get('/courier/profile', async (c) => {
 });
 proxy.post('/api/courier/deliveries/:id', async (c) => {
   const k = await apiGate(c, 'courier'); if (!k) return c.res;
-  const { status } = await c.req.json().catch(() => ({}));
-  try { return c.json(await setDeliveryStatus(c.env, Number(c.req.param('id')), status, k.id)); } catch (e) { return jfail(c, e); }
+  const b = await c.req.json().catch(() => ({}));
+  try {
+    // Pickup photo: the browser uploads it to Shopify storage, here it becomes a file with a public link (emailed to the customer).
+    let photo = '';
+    if (b.photo_resource && /^https:\/\//.test(b.photo_resource)) {
+      const admin = makeAdmin(c.env);
+      const f = await admin.createFile(b.photo_resource, 'איסוף משלוח');
+      photo = f.image?.url || '';
+      for (let i = 0; !photo && i < 5; i++) { await new Promise((r) => setTimeout(r, 1200)); photo = (await admin.fileUrl(f.id).catch(() => null)) || ''; }
+      if (!photo) throw new Error('התמונה עדיין בעיבוד, נסו שוב בעוד כמה שניות');
+    }
+    return c.json(await setDeliveryStatus(c.env, Number(c.req.param('id')), b.status, k.id, { photo, note: b.note }));
+  } catch (e) { return jfail(c, e); }
 });
 proxy.post('/api/courier/profile', async (c) => {
   const k = await apiGate(c, 'courier'); if (!k) return c.res;

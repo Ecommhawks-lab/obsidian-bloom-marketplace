@@ -6,8 +6,9 @@ import { verifySessionToken, ensureOfflineToken, makeAdmin } from '../shopify.mj
 import { makeStripe } from '../stripe.mjs';
 import {
   decideApplication, setCreatorStatus, applyCapacity, assignDelivery, setDeliveryStatus,
-  payout, owed, creatorStats, autoAssign, waReady, sendWhatsApp,
+  payout, owed, creatorStats, waReady, sendWhatsApp, dispatchDelivery, canCarry, smsReady, sendSms,
 } from '../logic.mjs';
+import { sameCity } from '../cities.mjs';
 
 const api = new Hono();
 const J = (s) => { try { return JSON.parse(s || 'null'); } catch { return null; } };
@@ -43,7 +44,7 @@ api.get('/overview', async (c) => {
     one(`SELECT COUNT(*) n FROM mb_orders WHERE created_at >= datetime('now','-1 day')`),
     one(`SELECT COALESCE(SUM(net_cents),0) n FROM mb_earnings WHERE paid_out=0`),
     one(`SELECT COALESCE(SUM(fee_cents),0) n FROM mb_deliveries WHERE status='delivered' AND paid_out=0`),
-    one(`SELECT COUNT(*) n FROM mb_deliveries WHERE status IN ('assigned','picked_up')`),
+    one(`SELECT COUNT(*) n FROM mb_deliveries WHERE status IN ('assigned','picked_up','on_way')`),
     one(`SELECT COUNT(*) n FROM mb_deliveries WHERE status='unassigned'`),
     one(`SELECT COUNT(*) n FROM mb_creators WHERE status='approved'`),
     one(`SELECT COUNT(*) n FROM mb_couriers WHERE status='approved'`),
@@ -133,6 +134,25 @@ api.get('/products', async (c) => {
      WHERE ${where} ORDER BY p.updated_at DESC LIMIT 200`, status === 'review' || status === 'all' ? [] : [status]);
   return c.json({ ok: true, products: rows.map((r) => ({ ...r, data: J(r.data) || {} })) });
 });
+// Preparation time the creator committed to for a product: approve or decline (with a reason the creator sees).
+api.post('/products/:id/prep', async (c) => {
+  const db = makeDb(c.env);
+  const { decision = '', note = '' } = await c.req.json().catch(() => ({}));
+  const p = await db.get('SELECT * FROM mb_products WHERE id = ?', [c.req.param('id')]);
+  if (!p) return fail(c, 'Not found', 404);
+  const d = J(p.data) || {};
+  if (!d.prep_minutes) return fail(c, 'The creator has not set a preparation time.');
+  if (!['approve', 'decline'].includes(decision)) return fail(c, 'Unknown decision');
+  d.prep_status = decision === 'approve' ? 'approved' : 'declined';
+  d.prep_note = decision === 'decline' ? String(note).slice(0, 200) : '';
+  await db.run('UPDATE mb_products SET data = ? WHERE id = ?', [JSON.stringify(d), p.id]);
+  try {
+    await db.run('INSERT INTO mb_notes (party, party_id, title, body, url) VALUES (?,?,?,?,?)', ['creator', p.creator_id,
+      decision === 'approve' ? `זמן ההכנה של "${p.title}" אושר` : `זמן ההכנה של "${p.title}" לא אושר`, d.prep_note || '', '/products/' + p.id]);
+  } catch (e) { console.error(e); }
+  return c.json({ ok: true });
+});
+
 api.post('/products/:id/:action', async (c) => {
   const db = makeDb(c.env);
   const { id, action } = c.req.param();
@@ -155,14 +175,34 @@ api.post('/products/:id/:action', async (c) => {
 });
 
 /* ---------------- orders & earnings ---------------- */
+// One row per order with everything needed to act on it: delivery step, courier, offers, creators' preparation,
+// and which couriers can take it (city + vehicle).
 api.get('/orders', async (c) => {
   const db = makeDb(c.env);
   const rows = await db.all(`
-    SELECT o.*, d.status delivery_status, d.courier_id, k.name courier_name
+    SELECT o.*, d.id delivery_id, d.status delivery_status, d.courier_id, d.offered_at, d.assigned_at, d.picked_at, d.on_way_at, d.delivered_at,
+      d.required_vehicle, d.deliver_on, d.pickup_photo, d.failed_note, d.fee_cents, k.name courier_name, k.phone courier_phone,
+      (SELECT COUNT(*) FROM mb_offers f WHERE f.delivery_id = d.id) offers_sent,
+      (SELECT COUNT(*) FROM mb_offers f WHERE f.delivery_id = d.id AND f.status = 'declined') offers_declined
     FROM mb_orders o LEFT JOIN mb_deliveries d ON d.order_id = o.order_id LEFT JOIN mb_couriers k ON k.id = d.courier_id
     ORDER BY o.created_at DESC LIMIT 200`);
   const names = Object.fromEntries((await db.all('SELECT id, name FROM mb_creators')).map((r) => [r.id, r.name]));
-  return c.json({ ok: true, orders: rows.map((o) => ({ ...o, line_items: J(o.line_items) || [], creators: (J(o.creator_ids) || []).map((i) => names[i] || i) })) });
+  const couriers = await db.all(`SELECT id, name, city, areas, vehicle FROM mb_couriers WHERE status = 'approved' ORDER BY name`);
+  const prep = await db.all(`SELECT * FROM mb_prep WHERE order_id IN (${rows.map(() => '?').join(',') || "''"})`, rows.map((r) => r.order_id));
+  return c.json({ ok: true, couriers: couriers.map((k) => ({ id: k.id, name: k.name, city: k.city, vehicle: k.vehicle })),
+    orders: rows.map((o) => ({ ...o, line_items: J(o.line_items) || [], creators: (J(o.creator_ids) || []).map((i) => names[i] || i),
+      prep: prep.filter((p) => p.order_id === o.order_id).map((p) => ({ ...p, creator: names[p.creator_id] || p.creator_id })),
+      matches: couriers.filter((k) => o.city && ((J(k.areas) || []).some((a) => sameCity(a, o.city)) || sameCity(k.city, o.city)) && canCarry(k, o.required_vehicle)).map((k) => k.id),
+    })) });
+});
+api.get('/orders/:id', async (c) => {
+  const db = makeDb(c.env);
+  const o = await db.get('SELECT * FROM mb_orders WHERE order_id = ?', [c.req.param('id')]);
+  if (!o) return fail(c, 'Not found', 404);
+  const d = await db.get('SELECT d.*, k.name courier_name, k.phone courier_phone, k.vehicle courier_vehicle FROM mb_deliveries d LEFT JOIN mb_couriers k ON k.id = d.courier_id WHERE d.order_id = ?', [o.order_id]);
+  const offers = d ? await db.all('SELECT f.*, k.name FROM mb_offers f JOIN mb_couriers k ON k.id = f.courier_id WHERE f.delivery_id = ? ORDER BY f.id', [d.id]) : [];
+  const prep = await db.all('SELECT p.*, cr.name, cr.phone, cr.pickup_address, cr.city FROM mb_prep p JOIN mb_creators cr ON cr.id = p.creator_id WHERE p.order_id = ?', [o.order_id]);
+  return c.json({ ok: true, order: { ...o, line_items: J(o.line_items) || [], address: J(o.address) || {} }, delivery: d ? { ...d, address: J(d.address) || {} } : null, offers, prep });
 });
 api.get('/earnings', async (c) => {
   const db = makeDb(c.env);
@@ -191,7 +231,7 @@ api.post('/payout', async (c) => {
 api.get('/couriers', async (c) => {
   const db = makeDb(c.env);
   const rows = await db.all(`SELECT k.*,
-      (SELECT COUNT(*) FROM mb_deliveries d WHERE d.courier_id = k.id AND d.status IN ('assigned','picked_up')) active,
+      (SELECT COUNT(*) FROM mb_deliveries d WHERE d.courier_id = k.id AND d.status IN ('assigned','picked_up','on_way')) active,
       (SELECT COUNT(*) FROM mb_deliveries d WHERE d.courier_id = k.id AND d.status = 'delivered') delivered
     FROM mb_couriers k ORDER BY k.name`);
   for (const r of rows) r.owed_cents = await owed(db, 'courier', r.id);
@@ -219,7 +259,7 @@ api.post('/couriers/:id', async (c) => {
 api.get('/deliveries', async (c) => {
   const db = makeDb(c.env);
   const { status = 'open' } = c.req.query();
-  const where = status === 'open' ? `d.status IN ('unassigned','assigned','picked_up','failed')` : status === 'all' ? '1=1' : 'd.status = ?';
+  const where = status === 'open' ? `d.status IN ('unassigned','assigned','picked_up','on_way','failed')` : status === 'all' ? '1=1' : 'd.status = ?';
   const rows = await db.all(`SELECT d.*, k.name courier_name FROM mb_deliveries d LEFT JOIN mb_couriers k ON k.id = d.courier_id
     WHERE ${where} ORDER BY d.id DESC LIMIT 300`, ['open', 'all'].includes(status) ? [] : [status]);
   return c.json({ ok: true, deliveries: rows.map((r) => ({ ...r, address: J(r.address) || {} })) });
@@ -227,20 +267,18 @@ api.get('/deliveries', async (c) => {
 api.post('/deliveries/:id/assign', async (c) => {
   const { courier_id } = await c.req.json().catch(() => ({}));
   try {
-    if (courier_id === 'auto') {
-      const db = makeDb(c.env);
-      const d = await db.get('SELECT order_id FROM mb_deliveries WHERE id = ?', [c.req.param('id')]);
-      const got = d && await autoAssign(c.env, d.order_id);
-      return c.json({ ok: !!got, error: got ? undefined : 'No courier covers this city (with the vehicle this order needs).' });
+    if (courier_id === 'auto' || courier_id === 'tender' || courier_id === 'direct') {
+      const r = await dispatchDelivery(c.env, Number(c.req.param('id')), courier_id === 'auto' ? null : courier_id);
+      return c.json(r, r.ok ? 200 : 400);
     }
     await assignDelivery(c.env, Number(c.req.param('id')), courier_id ? Number(courier_id) : null);
     return c.json({ ok: true });
   } catch (e) { return fail(c, e); }
 });
 api.post('/deliveries/:id/status', async (c) => {
-  const { status } = await c.req.json().catch(() => ({}));
-  if (!['assigned', 'picked_up', 'delivered', 'failed'].includes(status)) return fail(c, 'Unknown status');
-  try { return c.json(await setDeliveryStatus(c.env, Number(c.req.param('id')), status)); } catch (e) { return fail(c, e); }
+  const { status, note = '' } = await c.req.json().catch(() => ({}));
+  if (!['assigned', 'picked_up', 'on_way', 'delivered', 'failed'].includes(status)) return fail(c, 'Unknown status');
+  try { return c.json(await setDeliveryStatus(c.env, Number(c.req.param('id')), status, null, { note })); } catch (e) { return fail(c, e); }
 });
 
 /* ---------------- settings ---------------- */
@@ -248,7 +286,7 @@ api.get('/settings', async (c) => {
   const s = await makeDb(c.env).settings();
   return c.json({ ok: true, settings: s, env: {
     stripe: makeStripe(c.env).enabled, email: !!(c.env.RESEND_API_KEY && c.env.NOTIFY_FROM), proxy: c.env.PROXY_PREFIX || '/apps/mb', shop: c.get('shop'),
-    whatsapp: waReady(c.env),
+    whatsapp: waReady(c.env), sms: smsReady(c.env),
   } });
 });
 api.post('/settings', async (c) => {
@@ -258,8 +296,10 @@ api.post('/settings', async (c) => {
     if (b[k] === undefined) continue;
     let v = String(b[k]).trim();
     if (['commission_pct', 'uplift_ils', 'courier_fee_ils', 'review_days'].includes(k)) v = String(Math.max(0, Number(v) || 0));
-    if (['auto_assign_couriers', 'enforce_capacity', 'weekend_queue', 'whatsapp_enabled'].includes(k)) v = v === '1' || v === 'true' ? '1' : '0';
-    if (['wa_template_creator', 'wa_template_courier'].includes(k)) v = v.toLowerCase().replace(/[^a-z0-9_]/g, '');
+    if (['tender_minutes', 'default_prep_minutes'].includes(k)) { const n = Math.round(Number(v)); v = n > 0 ? String(n) : DEFAULT_SETTINGS[k]; }
+    if (k === 'dispatch_mode') v = v === 'direct' ? 'direct' : 'tender';
+    if (['auto_assign_couriers', 'enforce_capacity', 'weekend_queue', 'whatsapp_enabled', 'sms_enabled'].includes(k)) v = v === '1' || v === 'true' ? '1' : '0';
+    if (['wa_template_creator', 'wa_template_courier', 'wa_template_offer'].includes(k)) v = v.toLowerCase().replace(/[^a-z0-9_]/g, '');
     if (k === 'wa_lang') v = v.replace(/[^A-Za-z_]/g, '') || 'he';
     await db.setSetting(k, v);
   }
@@ -271,6 +311,11 @@ api.post('/whatsapp-test', async (c) => {
   if (!waReady(c.env)) return fail(c, 'WhatsApp is not connected (WHATSAPP_TOKEN / WHATSAPP_PHONE_ID secrets are missing).');
   const sent = await sendWhatsApp(c.env, to, 'hello_world', 'en_US');
   return sent ? c.json({ ok: true }) : fail(c, 'WhatsApp did not accept the message. Check the number, the token and the Cloudflare logs.');
+});
+api.post('/sms-test', async (c) => {
+  const { to = '' } = await c.req.json().catch(() => ({}));
+  if (!smsReady(c.env)) return fail(c, 'SMS is not connected (TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN / TWILIO_FROM secrets are missing).');
+  return (await sendSms(c.env, to, 'Mercado Bloom: בדיקת SMS')) ? c.json({ ok: true }) : fail(c, 'The SMS was not accepted. Check the number and the Cloudflare logs.');
 });
 api.post('/resync', async (c) => {
   const db = makeDb(c.env);
