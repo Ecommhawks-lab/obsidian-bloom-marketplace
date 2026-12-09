@@ -69,6 +69,15 @@ export const DEFAULT_SETTINGS = {
   wa_template_creator: 'mb_new_order',
   wa_template_courier: 'mb_new_delivery',
   wa_lang: 'he',
+  // Round 5: how new deliveries find a courier.
+  //   tender = every courier who covers the city (and has the right vehicle) gets the job offer;
+  //            the first to accept gets it, the others are told it was taken.
+  //   direct = the least busy matching courier gets it straight away.
+  dispatch_mode: 'tender',
+  tender_minutes: '10',        // nobody accepted after this many minutes -> given to the least busy matching courier
+  default_prep_minutes: '60',  // preparation time used until the admin approves the creator's own time for a product
+  sms_enabled: '0',            // SMS via Twilio (needs TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM)
+  wa_template_offer: 'mb_delivery_offer',
 };
 
 let initialized = false;
@@ -186,6 +195,35 @@ export async function ensureSchema(env) {
   for (const col of ['banner_url TEXT', 'banner_file_id TEXT', 'promo TEXT']) {
     try { await client.execute('ALTER TABLE mb_creators ADD COLUMN ' + col); } catch { /* already there */ }
   }
+  // Round 5: job offers to couriers (tender), creator preparation per order, in-app notifications,
+  // pickup photo, "on the way" step, customer email for delivery updates, Shopify fulfillment id.
+  for (const col of ['offered_at TEXT', 'on_way_at TEXT', 'pickup_photo TEXT', 'fulfillment_id TEXT', 'failed_note TEXT', 'tender_closed_at TEXT']) {
+    try { await client.execute('ALTER TABLE mb_deliveries ADD COLUMN ' + col); } catch { /* already there */ }
+  }
+  try { await client.execute('ALTER TABLE mb_orders ADD COLUMN email TEXT'); } catch { /* already there */ }
+  await client.executeMultiple(`
+    CREATE TABLE IF NOT EXISTS mb_offers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      delivery_id INTEGER NOT NULL, courier_id INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'sent',  -- sent | accepted | taken | declined | expired
+      created_at TEXT NOT NULL DEFAULT (datetime('now')), decided_at TEXT,
+      UNIQUE (delivery_id, courier_id)
+    );
+    CREATE TABLE IF NOT EXISTS mb_prep (
+      order_id TEXT NOT NULL, creator_id INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'new',   -- new | accepted | ready
+      prep_minutes INTEGER NOT NULL DEFAULT 60,
+      accepted_at TEXT, ready_by TEXT, ready_at TEXT,
+      PRIMARY KEY (order_id, creator_id)
+    );
+    CREATE TABLE IF NOT EXISTS mb_notes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      party TEXT NOT NULL, party_id INTEGER NOT NULL,  -- creator | courier
+      title TEXT NOT NULL, body TEXT, url TEXT,
+      read_at TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS mb_notes_party ON mb_notes (party, party_id, id);
+  `);
   await migrateLegacy(makeDb(env));
   initialized = true;
 }

@@ -4,12 +4,12 @@
  *   /admin-api/*      JSON API for the dashboard (session-token auth)
  *   /proxy/*          creator & courier portals on the storefront (app proxy: store/apps/mb/*)
  *   /webhooks         orders/create, app/uninstalled, compliance topics (HMAC-verified)
- *   cron (hourly)     new-day capacity reset, keeps the access token fresh
+ *   cron (5 min)      job-offer timeouts; hourly: new-day capacity reset, token refresh, webhooks
  */
 import { Hono } from 'hono';
 import { ensureSchema, makeDb } from './db.mjs';
 import { verifyWebhook, getAccessToken, makeAdmin } from './shopify.mjs';
-import { processOrder, dailyReset } from './logic.mjs';
+import { processOrder, dailyReset, tenderSweep } from './logic.mjs';
 import adminApi from './routes/admin.mjs';
 import proxy, { migratePaidShipping } from './routes/proxy.mjs';
 import { ADMIN_HTML } from './ui/generated.mjs';
@@ -81,6 +81,10 @@ export default {
     ctx.waitUntil((async () => {
       try { await ensureSchema(env); } catch (e) { console.error(e); return; }
       try { await getAccessToken(env); } catch (e) { console.error('token', e.message); return; }
+      // Every 5 minutes: job offers nobody accepted in time go to the least busy matching courier.
+      try { await tenderSweep(env); } catch (e) { console.error('tender', e); }
+      // The rest once an hour (the cron runs every 5 minutes).
+      if (event?.cron && event.cron !== '5 * * * *' && new Date().getUTCMinutes() >= 5) return;
       if (env.APP_URL) { try { await makeAdmin(env).registerWebhooks(env.APP_URL); } catch (e) { console.error('webhooks', e.message); } }
       try { await dailyReset(env); } catch (e) { console.error('reset', e); }
       try { await migratePaidShipping(env); } catch (e) { console.error('paid shipping', e); }

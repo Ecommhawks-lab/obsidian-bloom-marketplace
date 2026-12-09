@@ -84,8 +84,14 @@ async function saveToken(db, shop, t) {
 export async function ensureOfflineToken(env, shop, idToken) {
   const db = makeDb(env);
   const row = await db.get('SELECT * FROM mb_shops WHERE shop = ?', [shop]);
-  const usable = row && row.access_token && !row.uninstalled_at &&
+  let usable = row && row.access_token && !row.uninstalled_at &&
     (!row.refresh_expires_at || row.refresh_expires_at > Date.now() + 60_000);
+  // A scope added in a later app version (e.g. write_fulfillments) only reaches the token after a new exchange.
+  // Try again at most every 10 minutes until the store owner has approved it.
+  if (usable && row.scope && !String(row.scope).split(',').includes('write_fulfillments')) {
+    const last = Number(await db.setting('scope_retry_at', '0')) || 0;
+    if (Date.now() - last > 10 * 60_000) { await db.setSetting('scope_retry_at', String(Date.now())); usable = false; }
+  }
   if (usable) return false;
   const t = await tokenRequest(shop, {
     client_id: env.SHOPIFY_API_KEY, client_secret: env.SHOPIFY_API_SECRET,
@@ -397,20 +403,32 @@ export function makeAdmin(env, shop) {
       return d.metaobjectUpsert.metaobject.id;
     },
 
-    async fulfillOrder(orderId) {
+    // Marks the order fulfilled (customer sees "on its way"). Returns the fulfillment id, or false when nothing was open.
+    async fulfillOrder(orderId, { trackingUrl = null } = {}) {
       const d = await gql(
-        `query($id: ID!) { order(id: $id) { fulfillmentOrders(first: 10) { nodes { id status } } } }`,
+        `query($id: ID!) { order(id: $id) { fulfillmentOrders(first: 10) { nodes { id status } } fulfillments(first: 5) { id } } }`,
         { id: `gid://shopify/Order/${orderId}` }
       );
       const open = (d.order?.fulfillmentOrders?.nodes || []).filter((f) => !['CLOSED', 'CANCELLED', 'INCOMPLETE'].includes(f.status));
-      if (!open.length) return false;
+      if (!open.length) return d.order?.fulfillments?.[0]?.id || false;
+      const trackingInfo = { company: 'Mercado Bloom' };
+      if (trackingUrl) trackingInfo.url = trackingUrl;
       const r = await gql(
         `mutation($f: FulfillmentInput!) { fulfillmentCreate(fulfillment: $f) { fulfillment { id } userErrors { message } } }`,
-        { f: { lineItemsByFulfillmentOrder: open.map((f) => ({ fulfillmentOrderId: f.id })), notifyCustomer: true,
-               trackingInfo: { company: 'Mercado Bloom' } } }
+        { f: { lineItemsByFulfillmentOrder: open.map((f) => ({ fulfillmentOrderId: f.id })), notifyCustomer: true, trackingInfo } }
       );
       const e = userErr(r.fulfillmentCreate, 'userErrors'); if (e) throw new Error('fulfillmentCreate: ' + e);
-      return true;
+      return r.fulfillmentCreate.fulfillment?.id || true;
+    },
+
+    // Delivery progress the customer sees on the order status page: OUT_FOR_DELIVERY, DELIVERED.
+    async fulfillmentEvent(fulfillmentId, status) {
+      const r = await gql(
+        `mutation($e: FulfillmentEventInput!) { fulfillmentEventCreate(fulfillmentEvent: $e) { fulfillmentEvent { id status } userErrors { message } } }`,
+        { e: { fulfillmentId, status, happenedAt: new Date().toISOString() } }
+      );
+      const e = userErr(r.fulfillmentEventCreate, 'userErrors'); if (e) throw new Error('fulfillmentEventCreate: ' + e);
+      return r.fulfillmentEventCreate.fulfillmentEvent?.id;
     },
   };
 }
