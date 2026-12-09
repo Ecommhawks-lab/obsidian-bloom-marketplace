@@ -133,6 +133,7 @@
         compareAt: $('[name=compareAt]', form).value,
         stock: $('[name=stock]', form).value,
         cost: $('[name=cost]', form).value,
+        prep_minutes: ($('[name=prep_minutes]', form) || {}).value || '',
         shipping: shipMode(),
         categorySuggest: ($('[name=categorySuggest]', form) || {}).value || '',
         option: null,
@@ -280,7 +281,7 @@
         var nav = 'https://waze.com/ul?navigate=yes&ll=' + s.lat + ',' + s.lng;
         li.innerHTML = '<span class="mbp-route__num">' + (i + 1) + '</span>' +
           '<div class="mbp-route__info"><b>' + (s.kind === 'pickup' ? 'איסוף: ' : 'מסירה: ') + esc(s.title) + '</b>' +
-          '<span class="mbp-muted">' + esc(s.sub) + ' · ' + esc(s.order) + '</span>' +
+          '<span class="mbp-muted">' + esc(s.sub) + ' · ' + esc(s.order || (s.orders || []).map(function (o) { return o.order; }).join(', ')) + '</span>' +
           (s.exact ? '' : '<span class="mbp-muted">מיקום לפי עיר בלבד</span>') + '</div>' +
           '<div class="mbp-route__eta"><b class="mbp-num">' + hhmm(new Date(t)) + '</b><a href="' + nav + '" target="_blank" rel="noopener">ניווט</a></div>';
         listEl.appendChild(li);
@@ -290,18 +291,27 @@
       unlocated.forEach(function (s) {
         var li = document.createElement('li');
         li.className = 'mbp-route__stop mbp-route__stop--' + s.kind + ' mbp-route__stop--nopin';
-        li.innerHTML = '<span class="mbp-route__num">?</span><div class="mbp-route__info"><b>' + (s.kind === 'pickup' ? 'איסוף: ' : 'מסירה: ') + esc(s.title) + '</b><span class="mbp-muted">' + esc(s.sub) + ' · ' + esc(s.order) + '</span></div>';
+        li.innerHTML = '<span class="mbp-route__num">?</span><div class="mbp-route__info"><b>' + (s.kind === 'pickup' ? 'איסוף: ' : 'מסירה: ') + esc(s.title) + '</b><span class="mbp-muted">' + esc(s.sub) + ' · ' + esc(s.order || (s.orders || []).map(function (o) { return o.order; }).join(', ')) + '</span></div>';
         listEl.appendChild(li);
       });
       var mins = Math.round((t - Date.now()) / 60000);
       if (sumEl) sumEl.textContent = seq.length + ' עצירות · כ-' + Math.round(totalKm) + ' ק"מ · כ-' + (mins >= 60 ? Math.floor(mins / 60) + ' ש\' ' : '') + (mins % 60) + ' דק\'';
-      // Google Maps link with every stop in order (Google allows up to 9 stops in between)
-      var pts = seq.map(function (s) { return s.lat + ',' + s.lng; });
+      // Google Maps: from the courier's location (no origin = "my location"), through every pickup, then every customer.
+      // Stops without coordinates are passed by address, so nothing is skipped. Google allows up to 9 stops in between.
+      var all = seq.concat(unlocated);
+      var ptsOf = function (s) { return s.lat != null ? s.lat + ',' + s.lng : (s.addr || s.sub || ''); };
+      var pts = all.map(ptsOf).filter(Boolean);
       if (gmaps && pts.length) {
-        var dest = pts[pts.length - 1], way = pts.slice(0, -1).slice(-9);
-        gmaps.href = 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + dest +
-          (start ? '&origin=' + start.lat + ',' + start.lng : (way.length ? '&origin=' + way.shift() : '')) +
+        var dest = pts[pts.length - 1], way = pts.slice(0, -1).slice(0, 9);
+        gmaps.href = 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + encodeURIComponent(dest) +
+          (start ? '&origin=' + start.lat + ',' + start.lng : '') +
           (way.length ? '&waypoints=' + encodeURIComponent(way.join('|')) : '');
+      }
+      var waze = $('[data-route-waze]', card);
+      if (waze && all.length) {
+        var nx = all[0];
+        waze.href = nx.lat != null ? 'https://waze.com/ul?navigate=yes&ll=' + nx.lat + ',' + nx.lng : 'https://waze.com/ul?navigate=yes&q=' + encodeURIComponent(nx.addr || nx.sub || '');
+        waze.textContent = 'Waze לעצירה הבאה: ' + (nx.kind === 'pickup' ? 'איסוף ' : 'מסירה ') + (nx.title || '');
       }
       if (!map || !window.L) return;
       layer.clearLayers();
@@ -371,12 +381,121 @@
     document.head.appendChild(sc);
   })();
 
-  /* ---------- simple client-side filter for long checkbox lists ---------- */
+  /* ---------- courier: pickup photo, then "picked up" ---------- */
+  var pickFile = $('[data-pickup-file]'), pickId = null, pickBtn = null;
+  $all('[data-pickup]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      if (!pickFile) return;
+      pickId = b.getAttribute('data-pickup'); pickBtn = b;
+      pickFile.value = ''; pickFile.click();
+    });
+  });
+  if (pickFile) pickFile.addEventListener('change', function () {
+    if (!pickFile.files.length || !pickId) return;
+    busy(pickBtn, true);
+    toast('מעלה את התמונה...');
+    uploadFiles(pickFile.files).then(function (urls) {
+      if (!urls[0]) throw new Error('יש לבחור תמונה');
+      return api('courier/deliveries/' + pickId, { status: 'picked_up', photo_resource: urls[0] });
+    }).then(function (j) {
+      toast(j.warning || 'האיסוף אושר והתמונה נשלחה ללקוח/ה', !!j.warning);
+      setTimeout(function () { location.reload(); }, 900);
+    }).catch(function (err) { toast(err.message, true); busy(pickBtn, false); });
+  });
+  $all('[data-problem]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var note = prompt('מה הבעיה? (למשל: הלקוח/ה לא עונה, כתובת שגויה)');
+      if (note === null) return;
+      busy(b, true);
+      api('courier/deliveries/' + b.getAttribute('data-problem'), { status: 'failed', note: note }).then(function () {
+        toast('עודכן. צוות Mercado Bloom קיבל הודעה.'); setTimeout(function () { location.reload(); }, 900);
+      }).catch(function (err) { toast(err.message, true); busy(b, false); });
+    });
+  });
+
+  /* ---------- creator: countdown to the promised ready time ---------- */
+  function tick() {
+    $all('[data-due]').forEach(function (el) {
+      var left = Math.round((new Date(el.getAttribute('data-due')) - Date.now()) / 60000);
+      var out = $('[data-due-left]', el); if (!out) return;
+      el.classList.toggle('is-late', left < 0);
+      out.textContent = left >= 0 ? '(בעוד ' + (left >= 60 ? Math.floor(left / 60) + ' ש\' ' : '') + (left % 60) + ' דק\')' : '(באיחור של ' + (-left) + ' דק\')';
+    });
+  }
+  tick(); setInterval(tick, 30000);
+
+  /* ---------- notifications: bell, polling, browser notifications ---------- */
+  (function () {
+    var box = $('[data-notes]');
+    if (!box) return;
+    var party = box.getAttribute('data-notes');
+    var last = Number(box.getAttribute('data-last') || 0);
+    var seed = box.hasAttribute('data-seed');
+    var panel = $('.mbp-notes__panel', box), list = $('[data-notes-list]', box), count = $('[data-notes-count]', box);
+    var toggle = $('[data-notes-toggle]', box), allow = $('[data-notes-allow]', box);
+    var live = root.getAttribute('data-live');
+    function setCount(n) { if (!count) return; count.textContent = n; count.hidden = !n; }
+    function addItems(items) {
+      if (!list || !items.length) return;
+      var empty = list.querySelector('.mbp-muted'); if (empty && list.children.length === 1 && !empty.querySelector('b')) list.innerHTML = '';
+      items.slice().reverse().forEach(function (n) {
+        var li = document.createElement('li'); li.className = 'is-new';
+        li.innerHTML = '<b>' + escHtml(n.title) + '</b>' + (n.body ? '<span>' + escHtml(n.body) + '</span>' : '');
+        list.insertBefore(li, list.firstChild);
+      });
+    }
+    function escHtml(t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
+    if (allow) {
+      if (!('Notification' in window) || Notification.permission === 'granted') allow.hidden = true;
+      allow.addEventListener('click', function () {
+        if (!('Notification' in window)) return;
+        Notification.requestPermission().then(function (p) { if (p === 'granted') { allow.hidden = true; toast('התראות בדפדפן הופעלו'); } });
+      });
+    }
+    if (toggle) toggle.addEventListener('click', function () {
+      var open = panel.hidden; panel.hidden = !open; toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open && count && !count.hidden) {
+        fetch(prefix + '/api/notes/' + party + '/read', { method: 'POST', headers: { Accept: 'application/json' }, credentials: 'same-origin' }).catch(function () {});
+        setCount(0);
+      }
+    });
+    document.addEventListener('click', function (e) { if (panel && !panel.hidden && !box.contains(e.target)) { panel.hidden = true; toggle.setAttribute('aria-expanded', 'false'); } });
+    function poll() {
+      fetch(prefix + '/api/notes/' + party + '?after=' + last, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+        .then(function (r) { return r.json(); }).then(function (j) {
+          if (!j.ok) return;
+          setCount(j.unread);
+          var fresh = j.items || [];
+          if (!fresh.length) { seed = false; return; }
+          last = Math.max.apply(null, fresh.map(function (n) { return n.id; }).concat([last]));
+          addItems(fresh);
+          if (seed) { seed = false; return; } // first look on a page without the list: just fill it in
+          var n = fresh[0];
+          toast(n.title);
+          try { if (navigator.vibrate) navigator.vibrate([120, 60, 120]); } catch (e) { /* not supported */ }
+          try { if ('Notification' in window && Notification.permission === 'granted') new Notification('Mercado Bloom', { body: n.title + (n.body ? '\n' + n.body : ''), tag: 'mb-' + n.id }); } catch (e) { /* not supported */ }
+          // Live pages (orders board, courier route) refresh to show the new state, unless the user is typing.
+          if (live && !document.querySelector('input:focus, textarea:focus, select:focus')) setTimeout(function () { location.reload(); }, 2500);
+        }).catch(function () { /* offline: try again next round */ });
+    }
+    poll();
+    setInterval(function () { if (!document.hidden) poll(); }, 30000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });
+  })();
+
+  /* ---------- filter for long city lists (Hebrew or English: "te" finds תל אביב יפו) ---------- */
   $all('[data-filter-for]').forEach(function (inp) {
     var box = document.getElementById(inp.getAttribute('data-filter-for'));
+    if (!box) return;
     inp.addEventListener('input', function () {
-      var q = inp.value.trim();
-      $all('label', box).forEach(function (l) { l.hidden = q && l.textContent.indexOf(q) === -1; });
+      var q = inp.value.trim().toLowerCase();
+      var firstHit = null;
+      $all('label, option', box).forEach(function (l) {
+        var he = l.textContent.trim().toLowerCase(), en = (l.getAttribute('data-en') || '').toLowerCase();
+        var hit = !q || he.indexOf(q) !== -1 || en.split('|').some(function (x) { return x.indexOf(q) === 0 || x.indexOf(' ' + q) !== -1; });
+        if (l.tagName === 'OPTION') { l.hidden = !hit; if (hit && !firstHit && q) firstHit = l; } else l.hidden = !hit;
+      });
+      if (firstHit && box.tagName === 'SELECT') box.value = firstHit.value; // a city select follows the search
     });
   });
 })();

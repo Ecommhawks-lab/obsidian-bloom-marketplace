@@ -149,3 +149,69 @@
 
 .mbp-area-label{background:#fff;border:1px solid var(--line);border-radius:999px;font-weight:700;font-size:12px;padding:2px 8px;box-shadow:none}
 .mbp-area-label:before{display:none}
+/* ---------- round 5: notifications, orders board, courier route strip ---------- */
+.mbp-badge--info{background:#E0F0FF;color:#00416A}
+.mbp .mbp-btn--sm,.mbp-btn--sm{min-height:36px;padding:6px 12px;font-size:13.5px;border-radius:8px}
+.mbp-actions--tight{gap:6px;margin:8px 0}
+.mbp-actions--tight .mbp-btn{flex:0 0 auto}
+.mbp-link{background:none;border:0;padding:0;color:inherit;text-decoration:underline;font:inherit;font-size:13px;cursor:pointer}
+.mbp-notes{position:relative}
+.mbp-bell{position:relative;width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-size:20px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.mbp-bell__n{position:absolute;top:-4px;inset-inline-start:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#D72C0D;color:#fff;font-size:12px;font-weight:700;line-height:20px;text-align:center}
+.mbp-notes__panel{position:absolute;inset-inline-end:0;top:54px;z-index:50;width:min(360px,calc(100vw - 32px));max-height:70vh;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.14);padding:12px}
+.mbp-notes__head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.mbp-notes__list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.mbp-notes__list li{display:grid;gap:2px;padding:8px 10px;border-radius:10px;background:var(--soft);font-size:14px}
+.mbp-notes__list li.is-new{background:#FFF7D6}
+.mbp-notes__list li span{color:var(--muted);white-space:pre-line}
+.mbp-notes__list small{color:var(--muted);font-size:12px}
+.mbp-todo{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:14px 16px;margin:0 0 12px;border-radius:14px;background:var(--card);border:1px solid var(--line);text-decoration:none}
+.mbp-todo.is-hot{border:2px solid #000;background:#FFF7D6}
+.mbp-todo b{font-size:20px;margin-inline-end:4px}
+.mbp-todo__go{margin-inline-start:auto;font-weight:700}
+.mbp-board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(280px,1fr);gap:12px;overflow-x:auto;padding:4px 2px 12px;scroll-snap-type:x mandatory}
+.mbp-bin{background:#ECECEC;border-radius:16px;padding:10px;scroll-snap-align:start;display:flex;flex-direction:column;gap:10px;min-height:200px}
+.mbp-bin h2{font-size:16px;margin:2px 4px 0;display:flex;align-items:center;gap:8px}
+.mbp-bin .mbp-help{margin:0 4px}
+.mbp-bin__n{display:inline-flex;min-width:24px;height:24px;padding:0 7px;border-radius:999px;background:#000;color:#fff;font-size:13px;align-items:center;justify-content:center}
+.mbp-bin--new{background:#FFF1C2}.mbp-bin--cooking{background:#E0F0FF}.mbp-bin--ready{background:#D8F5E4}
+.mbp-ticket{background:var(--card);border-radius:14px;padding:12px;display:grid;gap:8px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.mbp-ticket header{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.mbp-ticket header b{font-size:17px}
+.mbp-ticket__items{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:16px}
+.mbp-ticket__meta{display:flex;flex-wrap:wrap;gap:4px 12px;color:var(--muted);font-size:13.5px}
+.mbp-ticket__ship{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mbp-ticket__ship .mbp-label{margin:0}
+.mbp-due{font-size:15px;padding:6px 10px;border-radius:10px;background:#E0F0FF}
+.mbp-due.is-late{background:var(--badbg);color:var(--bad)}
+.mbp-who{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:var(--soft);flex-wrap:wrap}
+.mbp-who>div{display:grid;flex:1 1 140px;min-width:0}
+.mbp-who__ic{font-size:22px;width:36px;text-align:center}
+.mbp-who__logo{width:40px;height:40px;border-radius:50%;object-fit:cover;background:#fff}
+.mbp-who--none{background:#FFF7D6}
+.mbp-more summary{cursor:pointer;font-weight:600;font-size:14px;padding:4px 0}
+.mbp-tl{list-style:none;margin:8px 0;padding:0;display:grid;gap:2px}
+.mbp-tl li{display:flex;justify-content:space-between;gap:8px;padding:4px 0 4px 0;padding-inline-start:18px;position:relative;color:var(--muted);font-size:13.5px}
+.mbp-tl li::before{content:"";position:absolute;inset-inline-start:2px;top:10px;width:9px;height:9px;border-radius:50%;border:2px solid #bbb;background:#fff}
+.mbp-tl li.is-done{color:var(--ink)}
+.mbp-tl li.is-done::before{background:#0C5132;border-color:#0C5132}
+.mbp-offers{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+.mbp-offer{border:2px solid #000;border-radius:14px;padding:12px;display:grid;gap:8px;background:#FFFDF2}
+.mbp-offer__top{display:flex;justify-content:space-between;align-items:center}
+.mbp-offer__fee{font-size:22px;font-weight:800}
+.mbp-offer__route{display:grid;gap:6px}
+.mbp-offer__route .mbp-label{margin:0}
+.mbp-flow{display:flex;align-items:stretch;gap:6px;overflow-x:auto;padding:4px 2px 12px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch}
+.mbp-flow__cell{flex:0 0 min(320px,84vw);scroll-snap-align:start;display:flex}
+.mbp-flow__arrow{align-self:center;font-size:22px;color:var(--muted);flex:0 0 auto}
+.mbp-step{flex:1;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;background:var(--card);border:1px solid var(--line)}
+.mbp-step--pickup{border-top:6px solid #B98900}
+.mbp-step--drop{border-top:6px solid #000}
+.mbp-step header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mbp-step__num{width:28px;height:28px;border-radius:50%;background:#000;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700}
+.mbp-step--pickup .mbp-step__num{background:#B98900}
+.mbp-step__kind{font-weight:700}
+.mbp-step__order{border-top:1px dashed var(--line);padding-top:8px;display:grid;gap:6px}
+.mbp-step__row{display:flex;justify-content:space-between;gap:6px;align-items:center;flex-wrap:wrap}
+.mbp-step .mbp-actions{margin-top:auto}
+@media (max-width:640px){.mbp-board{grid-auto-columns:86vw}}

@@ -101,6 +101,9 @@ const T = {
     docs:'מסמכים', d_business_doc:'תעודת עוסק / רישום עסק', d_id_image:'צילום ת.ז.', d_license_front:'רישיון – קדימה', d_license_back:'רישיון – אחורה', need_vehicle:'נדרש', s_vehicle_rules:'כלי רכב לפי קטגוריה – שורה לכל כלל, למשל "עציצים: רכב". אפשרויות: אופניים, קטנוע, רכב. רכב גדול יותר יכול לקחת גם משלוח קטן.',
     wa_title:'התראות וואטסאפ (הזמנות בלבד)', s_wa:'שליחת וואטסאפ ליוצר/ת על הזמנה חדשה ולשליח/ה על משלוח חדש', s_wa_c:'שם תבנית ליוצרים (Meta)', s_wa_k:'שם תבנית לשליחים (Meta)', s_wa_lang:'שפת התבנית', wa_off:'וואטסאפ לא מחובר: חסרים WHATSAPP_TOKEN ו-WHATSAPP_PHONE_ID ב-Cloudflare.', wa_test:'שליחת הודעת בדיקה', wa_to:'מספר לבדיקה (למשל 0501234567)',
     wa_help:'תבנית ליוצרים – 4 משתנים: שם, מספר הזמנה, פריטים, יום הכנה. תבנית לשליחים – 5 משתנים: שם, מספר הזמנה, כתובת, כלי רכב נדרש, יום מסירה.',
+    o_need:'דורש טיפול', o_active:'בתהליך', o_done:'נמסרו', o_tender:'שליחה לשליחים באזור', o_direct:'שיבוץ לפנוי ביותר', o_details:'פרטים', o_setstatus:'עדכון שלב…', o_prep:'הכנה', o_offers:'הוצע ל-{n} שליחים', o_declined:'{n} סירבו', o_match:'מתאימים לעיר ולרכב', o_other:'שאר השליחים', o_photo:'תמונה מהאיסוף', o_timeline:'ציר זמן', o_items:'פריטים', o_customer:'לקוח/ה', o_open_shopify:'פתיחה ב-Shopify', o_no_match:'אין שליח שמכסה את העיר', o_sent:'נשלח ל-{n} שליחים – הראשון שיאשר יקבל', o_assigned_to:'שובץ ל-{n}', o_confirm:'לעדכן את השלב ל"{s}"?', o_help:'כל הפעולות על הזמנה במקום אחד: שליחה לשליחים באזור (הראשון שמאשר מקבל), שיבוץ ידני, עדכון שלב ופרטים מלאים.', o_couriers_note:'שיבוץ שליחים ועדכון משלוחים נמצאים עכשיו בעמוד "הזמנות".',
+    prep_new:'טרם אושר', prep_accepted:'בהכנה', prep_ready:'מוכן', prep_time:'זמן הכנה', prep_ok:'אישור זמן', prep_no:'דחיית זמן', prep_default:'ברירת מחדל',
+    s_dispatch:'שיטת שיבוץ', s_tender:'מכרז – כל השליחים באזור מקבלים הצעה, הראשון שמאשר מקבל (מומלץ)', s_direct:'ישיר – לשליח הפנוי ביותר', s_tender_min:'אם אף אחד לא אישר אחרי (דקות) – שיבוץ אוטומטי לפנוי ביותר', s_prep_def:'זמן הכנה ברירת מחדל (דקות) עד שזמן היוצר/ת מאושר', s_sms:'שליחת SMS (Twilio) על הזמנות, הצעות ועדכונים', sms_off:'SMS לא מחובר: חסרים TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN ו-TWILIO_FROM ב-Cloudflare.', s_wa_o:'שם תבנית להצעת משלוח לשליחים (Meta)',
     no_stripe:'Stripe לא מוגדר – אפשר לסמן תשלומים ידנית.', no_email:'שליחת אימיילים לא מוגדרת (RESEND_API_KEY / NOTIFY_FROM).', portal_links:'קישורים לאזורים האישיים', areas:'אזורים', delivered:'נמסרו', fee:'תשלום למשלוח (₪, ריק = ברירת מחדל)', products:'מוצרים', earnings:'הכנסות', week:'השבוע', month:'החודש', ytd:'מתחילת השנה', all_orders:'הזמנות',
   },
   en: { overview:'Overview', nav_apps:'Applications', nav_products:'Product approval', nav_creators:'Creators', nav_orders:'Orders', nav_couriers:'Couriers & deliveries', nav_payouts:'Payouts', nav_settings:'Settings',
@@ -113,10 +116,13 @@ const T = {
     docs:'Documents', d_business_doc:'Business registration', d_id_image:'ID photo', d_license_front:'Licence – front', d_license_back:'Licence – back', need_vehicle:'Needs', s_vehicle_rules:'Vehicle per category – one rule per line, e.g. "עציצים: רכב". Options: אופניים, קטנוע, רכב. A larger vehicle can also take smaller jobs.',
     wa_title:'WhatsApp notifications (orders only)', s_wa:'WhatsApp the creator on a new order and the courier on a new delivery', s_wa_c:'Creator template name (Meta)', s_wa_k:'Courier template name (Meta)', s_wa_lang:'Template language', wa_off:'WhatsApp is not connected: WHATSAPP_TOKEN and WHATSAPP_PHONE_ID are missing in Cloudflare.', wa_test:'Send a test message', wa_to:'Test number (e.g. 0501234567)',
     wa_help:'Creator template – 4 variables: name, order number, items, prepare-by day. Courier template – 5 variables: name, order number, address, required vehicle, delivery day.',
+    o_need:'Needs action', o_active:'In progress', o_done:'Delivered', o_tender:'Offer to area couriers', o_direct:'Assign least busy', o_details:'Details', o_setstatus:'Set step…', o_prep:'Preparation', o_offers:'Offered to {n} couriers', o_declined:'{n} declined', o_match:'Match city & vehicle', o_other:'Other couriers', o_photo:'Pickup photo', o_timeline:'Timeline', o_items:'Items', o_customer:'Customer', o_open_shopify:'Open in Shopify', o_no_match:'No courier covers this city', o_sent:'Sent to {n} couriers – first to accept gets it', o_assigned_to:'Assigned to {n}', o_confirm:'Set the step to "{s}"?', o_help:'Everything for an order in one place: offer it to the couriers of the area (first to accept gets it), assign by hand, update the step and see full details.', o_couriers_note:'Assigning couriers and updating deliveries is now done on the Orders page.',
+    prep_new:'Not accepted yet', prep_accepted:'Preparing', prep_ready:'Ready', prep_time:'Prep time', prep_ok:'Approve time', prep_no:'Decline time', prep_default:'default',
+    s_dispatch:'Dispatch mode', s_tender:'Tender – every courier of the area gets the offer, first to accept gets it (recommended)', s_direct:'Direct – the least busy courier', s_tender_min:'If nobody accepted after (minutes) – give it to the least busy courier', s_prep_def:"Default preparation time (minutes) until the creator's own time is approved", s_sms:'Send SMS (Twilio) for orders, offers and updates', sms_off:'SMS is not connected: TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_FROM are missing in Cloudflare.', s_wa_o:'Courier job-offer template name (Meta)',
     no_stripe:'Stripe is not configured – payouts can be marked manually.', no_email:'Email sending is not configured (RESEND_API_KEY / NOTIFY_FROM).', portal_links:'Portal links', areas:'Areas', delivered:'Delivered', fee:'Pay per delivery (₪, empty = default)', products:'Products', earnings:'Earnings', week:'This week', month:'This month', ytd:'Year to date', all_orders:'Orders',
   },
 };
-const t = (k) => (T[LANG] && T[LANG][k]) || T.en[k] || k;
+const t = (k, v) => { let x = (T[LANG] && T[LANG][k]) || T.en[k] || k; if (v) for (const [a, b] of Object.entries(v)) x = x.replace('{' + a + '}', b); return x; };
 document.documentElement.lang = LANG; document.documentElement.dir = LANG === 'he' ? 'rtl' : 'ltr';
 document.querySelectorAll('ui-nav-menu a[data-t]').forEach((a) => { a.textContent = t(a.dataset.t); });
 
@@ -130,7 +136,8 @@ const B = (tone, txt) => `<span class="badge ${tone ? 'b-' + tone : ''}">${esc(t
 const ST = {
   pending: ['warn', LANG === 'he' ? 'ממתין' : 'Pending'], approved: ['ok', LANG === 'he' ? 'פעיל' : 'Live'], edited: ['info', t('edited')], rejected: ['bad', LANG === 'he' ? 'נדחה' : 'Rejected'], hidden: ['', LANG === 'he' ? 'מוסתר' : 'Hidden'],
   suspended: ['bad', t('suspended')],
-  unassigned: ['warn', LANG === 'he' ? 'ללא שליח' : 'Unassigned'], assigned: ['info', LANG === 'he' ? 'שובץ' : 'Assigned'], picked_up: ['info', LANG === 'he' ? 'בדרך' : 'On the way'], delivered: ['ok', LANG === 'he' ? 'נמסר' : 'Delivered'], failed: ['bad', LANG === 'he' ? 'בעיה' : 'Problem'],
+  unassigned: ['warn', LANG === 'he' ? 'ממתין לשיבוץ שליח' : 'Waiting for a courier'], offered: ['warn', LANG === 'he' ? 'נשלח לשליחים – ממתין לאישור' : 'Offered – waiting for a courier to accept'],
+  assigned: ['info', LANG === 'he' ? 'שובץ – לאיסוף' : 'Assigned – to pick up'], picked_up: ['info', LANG === 'he' ? 'נאסף' : 'Picked up'], on_way: ['info', LANG === 'he' ? 'בדרך ללקוח' : 'On the way to the customer'], delivered: ['ok', LANG === 'he' ? 'נמסר' : 'Delivered'], failed: ['bad', LANG === 'he' ? 'בעיה במסירה' : 'Delivery problem'],
 };
 const st = (s) => { const [tone, txt] = ST[s] || ['', s]; return B(tone, txt); };
 
@@ -142,12 +149,12 @@ async function api(path, body) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const j = await r.json().catch(() => ({ ok: false, error: 'HTTP ' + r.status }));
-  if (!j.ok) throw new Error(j.error || 'Error');
+  if (!j.ok) throw new Error((LANG === 'he' && j.error_he) || j.error || 'Error');
   return j;
 }
 async function act(btn, fn, okMsg) {
   if (btn) btn.disabled = true;
-  try { const r = await fn(); toast(okMsg || t('done')); await route(); return r; }
+  try { const r = await fn(); toast((typeof okMsg === 'function' ? okMsg(r) : okMsg) || r?.warning || t('done'), !!r?.warning); await route(); return r; }
   catch (e) { toast(e.message, true); } finally { if (btn) btn.disabled = false; }
 }
 function ask(title, label, { required = false, value = '' } = {}) {
@@ -182,7 +189,7 @@ const pages = {
     app.innerHTML = head(t('overview')) +
       (!d.stripe ? `<div class="banner">${t('no_stripe')}</div>` : '') +
       `<div class="kpis">${kpi(t('k_apps'), k.applications, '/applications')}${kpi(t('k_products'), k.products, '/products')}${kpi(t('k_orders'), k.orders24h, '/orders')}
-        ${kpi(t('k_active'), k.activeDeliveries, '/couriers')}${kpi(t('k_unassigned'), k.unassigned, '/couriers')}${kpi(t('k_owedC'), ils(k.owedCreators), '/payouts')}
+        ${kpi(t('k_active'), k.activeDeliveries, '/orders?tab=active')}${kpi(t('k_unassigned'), k.unassigned, '/orders?tab=need')}${kpi(t('k_owedC'), ils(k.owedCreators), '/payouts')}
         ${kpi(t('k_owedK'), ils(k.owedCouriers), '/payouts')}${kpi(t('k_creators'), k.creators, '/creators')}${kpi(t('k_couriers'), k.couriers, '/couriers')}
         ${kpi(t('k_sales'), ils(d.sales30.gross))}${kpi(t('k_comm'), ils(d.sales30.commission))}</div>
       <div class="two"><div class="card"><h2>${t('recent')}</h2>${d.recent.length ? `<table><tr><th>${t('order')}</th><th>${t('date')}</th><th>${t('city')}</th><th>${t('total')}</th></tr>
@@ -233,6 +240,8 @@ const pages = {
             ${x.shipping ? ' · ' + B(x.shipping === 'free' ? 'ok' : '', x.shipping === 'free' ? t('ship_free') : t('ship_paid')) : ''}
             ${x.stock != null && x.stock !== '' ? ` · ${t('stock')}: <b class="num">${esc(x.stock)}</b>` : ''}${x.cost ? ` · ${t('cost')}: <span class="num">${amt(x.cost)}</span>` : ''}</p>
           ${x.categorySuggest ? `<p>${B('warn', t('suggest'))} <b>${esc(x.categorySuggest)}</b></p>` : ''}
+          ${x.prep_minutes ? `<p class="row">${t('prep_time')}: <b class="num">${x.prep_minutes} min</b> ${B(x.prep_status === 'approved' ? 'ok' : x.prep_status === 'declined' ? 'bad' : 'warn', x.prep_status === 'approved' ? t('approved') : x.prep_status === 'declined' ? t('rejected') : t('pending'))}
+            ${x.prep_status !== 'approved' ? `<button class="btn" data-prep="${p.id}:approve">${t('prep_ok')}</button>` : ''}${x.prep_status !== 'declined' ? `<button class="btn danger" data-prep="${p.id}:decline">${t('prep_no')}</button>` : ''}</p>` : ''}
           ${x.option ? `<p class="muted">${esc(x.option.name)}: ${x.option.values.map((v) => esc(v.name) + ' ' + amt(v.price) + (v.stock != null && v.stock !== '' ? ` (${t('stock')} ${esc(v.stock)})` : '')).join(' · ')}</p>` : ''}
           ${x.description ? `<p class="muted" style="white-space:pre-line;max-height:7.5em;overflow:auto">${esc(x.description)}</p>` : ''}
           ${p.reject_reason ? `<p class="muted">${t('reason')}: ${esc(p.reject_reason)}</p>` : ''}
@@ -245,6 +254,11 @@ const pages = {
     app.querySelectorAll('[data-ok]').forEach((b) => (b.onclick = () => act(b, () => api(`/products/${b.dataset.ok}/approve`, {}))));
     app.querySelectorAll('[data-no]').forEach((b) => (b.onclick = async () => { const reason = await ask(t('reject'), t('reason'), { required: true }); if (!reason) return; act(b, () => api(`/products/${b.dataset.no}/reject`, { reason })); }));
     app.querySelectorAll('[data-hide]').forEach((b) => (b.onclick = () => act(b, () => api(`/products/${b.dataset.hide}/hide`, {}))));
+    app.querySelectorAll('[data-prep]').forEach((b) => (b.onclick = async () => {
+      const [id, decision] = b.dataset.prep.split(':');
+      let note = ''; if (decision === 'decline') { note = await ask(t('prep_no'), t('reason'), { required: true }); if (!note) return; }
+      act(b, () => api(`/products/${id}/prep`, { decision, note }));
+    }));
   },
 
   async '/creators'() {
@@ -257,28 +271,61 @@ const pages = {
   },
 
   async '/orders'() {
+    const q = new URLSearchParams(location.search); const tab = q.get('tab') || 'need';
     const d = await api('/orders');
-    app.innerHTML = head(t('nav_orders')) + `<div class="card">${d.orders.length ? `<table><tr><th>${t('order')}</th><th>${t('date')}</th><th>${t('city')}</th><th>${t('creators')}</th><th>${t('delivery')}</th><th>${t('assigned_to')}</th><th>${t('total')}</th></tr>
-      ${d.orders.map((o) => `<tr><td><a href="${STORE_ADMIN}/orders/${o.order_id}" target="_top">${esc(o.order_name)}</a><div class="muted">${esc(o.customer_name || '')}</div></td><td>${day(o.created_at)}</td><td>${esc(o.city)}</td>
-        <td>${o.creators.map(esc).join(', ')}</td><td>${o.delivery_status ? st(o.delivery_status) : '–'}</td><td>${esc(o.courier_name || '')}</td><td class="num">${amt(o.total)}</td></tr>`).join('')}</table>`
+    const stepOf = (o) => !o.delivery_status ? 'none' : o.delivery_status === 'delivered' ? 'done' : (o.delivery_status === 'unassigned' || o.delivery_status === 'failed' || o.prep.some((p) => p.status === 'new')) ? 'need' : 'active';
+    const list = d.orders.filter((o) => tab === 'all' || stepOf(o) === tab);
+    const count = (k) => d.orders.filter((o) => stepOf(o) === k).length;
+    const tabB = (v, label, n) => `<button aria-pressed="${tab === v}" data-tab="${v}">${label}${n != null ? ` (${n})` : ''}</button>`;
+    const delivery = (o) => {
+      if (!o.delivery_status) return '–';
+      const base = o.delivery_status === 'unassigned' && o.offers_sent ? st('offered') : st(o.delivery_status);
+      return base + (o.offers_sent && o.delivery_status === 'unassigned' ? `<div class="muted">${t('o_offers', { n: o.offers_sent })}${o.offers_declined ? ' · ' + t('o_declined', { n: o.offers_declined }) : ''}</div>` : '') +
+        (o.required_vehicle ? `<div>${B('warn', t('need_vehicle') + ': ' + o.required_vehicle)}</div>` : '') +
+        (o.deliver_on ? `<div class="muted">${t('deliver_on')}${esc(o.deliver_on.split('-').reverse().join('/'))}</div>` : '') +
+        (o.failed_note ? `<div class="muted">⚠ ${esc(o.failed_note)}</div>` : '');
+    };
+    const prepB = (p) => B(p.status === 'ready' ? 'ok' : p.status === 'accepted' ? 'info' : 'warn', t('prep_' + p.status));
+    const courierSel = (o) => {
+      if (!o.delivery_id || !['unassigned', 'assigned'].includes(o.delivery_status)) return o.courier_name ? `<b>${esc(o.courier_name)}</b><div class="muted num">${esc(o.courier_phone || '')}</div>` : '–';
+      const m = d.couriers.filter((k) => o.matches.includes(k.id)), rest = d.couriers.filter((k) => !o.matches.includes(k.id));
+      const opt = (k) => `<option value="${k.id}"${k.id === o.courier_id ? ' selected' : ''}>${esc(k.name)} (${esc(k.city || '')}${k.vehicle ? ' · ' + esc(k.vehicle) : ''})</option>`;
+      return `<select data-assign="${o.delivery_id}" aria-label="${t('assigned_to')}"><option value="">${t('unassign')}</option>
+        ${m.length ? `<optgroup label="${esc(t('o_match'))}">${m.map(opt).join('')}</optgroup>` : ''}${rest.length ? `<optgroup label="${esc(t('o_other'))}">${rest.map(opt).join('')}</optgroup>` : ''}</select>
+        ${!m.length ? `<div class="muted">${t('o_no_match')}</div>` : ''}`;
+    };
+    const steps = ['assigned', 'picked_up', 'on_way', 'delivered', 'failed'];
+    const actions = (o) => !o.delivery_id ? `<button class="btn" data-info="${o.order_id}">${t('o_details')}</button>` : `
+      ${o.delivery_status === 'unassigned' ? `<button class="btn primary" data-dispatch="${o.delivery_id}:tender">📣 ${t('o_tender')}</button><button class="btn" data-dispatch="${o.delivery_id}:direct">${t('o_direct')}</button>` : ''}
+      ${o.courier_id && o.delivery_status !== 'delivered' ? `<select data-step="${o.delivery_id}" aria-label="${t('o_setstatus')}" style="width:auto"><option value="">${t('o_setstatus')}</option>${steps.filter((k) => k !== o.delivery_status).map((k) => `<option value="${k}">${esc(ST[k][1])}</option>`).join('')}</select>` : ''}
+      <button class="btn" data-info="${o.order_id}">${t('o_details')}</button>`;
+    app.innerHTML = head(t('nav_orders')) + `<p class="help" style="margin:-6px 0 12px">${t('o_help')}</p>
+      <div class="tabs">${tabB('need', t('o_need'), count('need'))}${tabB('active', t('o_active'), count('active'))}${tabB('done', t('o_done'), count('done'))}${tabB('all', t('all'))}</div>
+      <div class="card">${list.length ? `<table class="resp"><tr><th>${t('order')}</th><th>${t('city')}</th><th>${t('creators')} · ${t('o_prep')}</th><th>${t('delivery')}</th><th>${t('assigned_to')}</th><th>${t('actions')}</th></tr>
+      ${list.map((o) => `<tr><td><a href="${STORE_ADMIN}/orders/${o.order_id}" target="_top"><b>${esc(o.order_name)}</b></a><div class="muted">${esc(o.customer_name || '')}</div><div class="muted">${day(o.created_at)} · <span class="num">${amt(o.total)}</span></div></td>
+        <td>${esc(o.city)}</td>
+        <td>${(o.prep.length ? o.prep : o.creators.map((c) => ({ creator: c }))).map((p) => `<div>${esc(p.creator)} ${p.status ? prepB(p) : ''}${p.status === 'accepted' && p.ready_by ? ` <span class="muted">→ ${day(p.ready_by)}</span>` : ''}</div>`).join('')}</td>
+        <td>${delivery(o)}</td><td>${courierSel(o)}</td><td class="row">${actions(o)}</td></tr>`).join('')}</table>`
       : `<div class="empty">${t('none')}</div>`}</div>`;
+    app.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => go('/orders?tab=' + b.dataset.tab)));
+    app.querySelectorAll('[data-assign]').forEach((sel) => (sel.onchange = () => act(sel, () => api(`/deliveries/${sel.dataset.assign}/assign`, { courier_id: sel.value || null }))));
+    app.querySelectorAll('[data-dispatch]').forEach((b) => (b.onclick = () => { const [id, mode] = b.dataset.dispatch.split(':'); act(b, () => api(`/deliveries/${id}/assign`, { courier_id: mode }), (r) => r.mode === 'tender' ? t('o_sent', { n: r.sent }) : t('o_assigned_to', { n: r.courier })); }));
+    app.querySelectorAll('[data-step]').forEach((sel) => (sel.onchange = async () => {
+      const v = sel.value; if (!v) return;
+      if (!confirm(t('o_confirm', { s: ST[v][1] }))) { sel.value = ''; return; }
+      let note = ''; if (v === 'failed') { note = await ask(ST.failed[1], t('note')); if (note === null) { sel.value = ''; return; } }
+      act(sel, () => api(`/deliveries/${sel.dataset.step}/status`, { status: v, note }));
+    }));
+    app.querySelectorAll('[data-info]').forEach((b) => (b.onclick = () => orderModal(b.dataset.info)));
   },
 
   async '/couriers'() {
-    const [dd, cc] = await Promise.all([api('/deliveries?status=open'), api('/couriers')]);
-    const opts = (sel) => `<option value="">${t('unassign')}</option>` + cc.couriers.filter((k) => k.status === 'approved').map((k) => `<option value="${k.id}"${k.id === sel ? ' selected' : ''}>${esc(k.name)} (${esc(k.city || '')})</option>`).join('');
-    app.innerHTML = head(t('nav_couriers')) +
-      `<div class="card"><h2>${t('delivery')}</h2>${dd.deliveries.length ? `<table><tr><th>${t('order')}</th><th>${t('city')}</th><th>${t('status')}</th><th>${t('assigned_to')}</th><th>${t('actions')}</th></tr>
-        ${dd.deliveries.map((x) => `<tr><td>${esc(x.order_name)}<div class="muted">${day(x.created_at)}</div>${x.deliver_on ? `<div class="muted"><b>${t('deliver_on')}${esc(x.deliver_on.split('-').reverse().join('/'))}</b></div>` : ''}</td><td>${esc(x.city)}<div class="muted">${esc([x.address.address1, x.address.address2].filter(Boolean).join(', '))}</div>${x.required_vehicle ? `<div>${B('warn', t('need_vehicle') + ': ' + x.required_vehicle)}</div>` : ''}</td><td>${st(x.status)}</td>
-          <td>${['unassigned', 'assigned'].includes(x.status) ? `<select data-assign="${x.id}" aria-label="${t('assigned_to')}">${opts(x.courier_id)}</select>` : esc(x.courier_name || '')}</td>
-          <td class="row">${x.status === 'unassigned' ? `<button class="btn" data-auto="${x.id}">${t('auto')}</button>` : ''}
-            ${x.status !== 'delivered' && x.courier_id ? `<button class="btn" data-del="${x.id}">✓ ${ST.delivered[1]}</button>` : ''}</td></tr>`).join('')}</table>` : `<div class="empty">${t('none')}</div>`}</div>
-      <div class="card"><h2>${t('couriers')}</h2>${cc.couriers.length ? `<table><tr><th>${t('name')}</th><th>${t('areas')}</th><th>${t('k_active')}</th><th>${t('delivered')}</th><th>${t('owed')}</th><th>${t('status')}</th></tr>
+    const cc = await api('/couriers');
+    app.innerHTML = head(t('nav_couriers')) + `<div class="banner">${t('o_couriers_note')} <a href="#" id="to-orders">${t('nav_orders')} →</a></div>
+      <div class="card"><h2>${t('couriers')}</h2>${cc.couriers.length ? `<table class="resp"><tr><th>${t('name')}</th><th>${t('areas')}</th><th>${t('k_active')}</th><th>${t('delivered')}</th><th>${t('owed')}</th><th>${t('status')}</th></tr>
         ${cc.couriers.map((k) => `<tr class="click" data-k="${k.id}"><td><b>${esc(k.name)}</b><div class="muted">${esc(k.phone || '')} · ${esc(k.vehicle || '')}</div></td><td>${k.areas.length ? esc(k.areas.slice(0, 5).join(', ')) + (k.areas.length > 5 ? ' +' + (k.areas.length - 5) : '') : esc(k.city)}</td>
           <td>${k.active}</td><td>${k.delivered}</td><td class="num">${ils(k.owed_cents)}</td><td>${k.status === 'approved' ? B('ok', t('active')) : B('bad', t('suspended'))}</td></tr>`).join('')}</table>` : `<div class="empty">${t('none')}</div>`}</div>`;
-    app.querySelectorAll('[data-assign]').forEach((s) => (s.onchange = () => act(s, () => api(`/deliveries/${s.dataset.assign}/assign`, { courier_id: s.value || null }))));
-    app.querySelectorAll('[data-auto]').forEach((b) => (b.onclick = () => act(b, () => api(`/deliveries/${b.dataset.auto}/assign`, { courier_id: 'auto' }))));
-    app.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => { if (confirm(ST.delivered[1] + '?')) act(b, () => api(`/deliveries/${b.dataset.del}/status`, { status: 'delivered' })); }));
+    document.getElementById('to-orders').onclick = (e) => { e.preventDefault(); go('/orders'); };
     app.querySelectorAll('tr[data-k]').forEach((r) => (r.onclick = () => courierModal(cc.couriers.find((k) => String(k.id) === r.dataset.k))));
   },
 
@@ -311,23 +358,32 @@ const pages = {
         <div class="field"><label for="s-cur">${t('s_cur')}</label><input type="text" id="s-cur" name="payout_currency" value="${esc(s.payout_currency)}"></div>
         <div class="field"><label for="s-cats">${t('s_cats')}</label><textarea id="s-cats" name="categories" rows="8">${esc(s.categories || '')}</textarea></div>
         <div class="field"><label for="s-veh">${t('s_vehicle_rules')}</label><textarea id="s-veh" name="vehicle_rules" rows="4" placeholder="עציצים: רכב">${esc(s.vehicle_rules || '')}</textarea></div>
-        ${chk('auto_assign_couriers', 's_auto')}${chk('enforce_capacity', 's_cap')}${chk('weekend_queue', 's_weekend')}<button class="btn primary" type="submit">${t('save')}</button></div>
+        ${chk('auto_assign_couriers', 's_auto')}
+        <div class="field"><label>${t('s_dispatch')}</label>
+          <label style="font-weight:500;display:flex;gap:8px;align-items:center"><input type="radio" name="dispatch_mode" value="tender" ${s.dispatch_mode !== 'direct' ? 'checked' : ''}> ${t('s_tender')}</label>
+          <label style="font-weight:500;display:flex;gap:8px;align-items:center"><input type="radio" name="dispatch_mode" value="direct" ${s.dispatch_mode === 'direct' ? 'checked' : ''}> ${t('s_direct')}</label></div>
+        ${num('tender_minutes', 's_tender_min')}${num('default_prep_minutes', 's_prep_def')}
+        ${chk('enforce_capacity', 's_cap')}${chk('weekend_queue', 's_weekend')}<button class="btn primary" type="submit">${t('save')}</button></div>
         <div class="card"><h2>${t('wa_title')}</h2>${!d.env.whatsapp ? `<div class="banner warn">${t('wa_off')}</div>` : ''}
           ${chk('whatsapp_enabled', 's_wa')}
           <div class="field"><label for="s-wac">${t('s_wa_c')}</label><input type="text" id="s-wac" name="wa_template_creator" dir="ltr" value="${esc(s.wa_template_creator || '')}"></div>
           <div class="field"><label for="s-wak">${t('s_wa_k')}</label><input type="text" id="s-wak" name="wa_template_courier" dir="ltr" value="${esc(s.wa_template_courier || '')}"></div>
+          <div class="field"><label for="s-wao">${t('s_wa_o')}</label><input type="text" id="s-wao" name="wa_template_offer" dir="ltr" value="${esc(s.wa_template_offer || '')}"></div>
           <div class="field"><label for="s-wal">${t('s_wa_lang')}</label><input type="text" id="s-wal" name="wa_lang" dir="ltr" value="${esc(s.wa_lang || 'he')}"></div>
           <p class="help">${t('wa_help')}</p>
           <div class="row"><input type="tel" id="wa-to" dir="ltr" placeholder="${esc(t('wa_to'))}" aria-label="${esc(t('wa_to'))}"><button class="btn" type="button" id="wa-test">${t('wa_test')}</button></div>
+          <h2 style="margin-top:18px">SMS</h2>${!d.env.sms ? `<div class="banner warn">${t('sms_off')}</div>` : ''}${chk('sms_enabled', 's_sms')}
+          <div class="row"><input type="tel" id="sms-to" dir="ltr" placeholder="${esc(t('wa_to'))}" aria-label="SMS"><button class="btn" type="button" id="sms-test">${t('wa_test')}</button></div>
         </div>
         <div class="card"><h2>${t('resync')}</h2><p class="help">"Creators in your area" list on the store (metaobject mb_creator).</p><button class="btn" type="button" id="resync">${t('resync')}</button>
         <p class="help" style="margin-top:14px">App proxy: <code>https://${esc(d.env.shop)}${esc(d.env.proxy)}</code></p></div></form>`;
     document.getElementById('sf').onsubmit = (e) => {
       e.preventDefault(); const f = e.target; const body = {};
-      f.querySelectorAll('input[name],textarea[name]').forEach((i) => { body[i.name] = i.type === 'checkbox' ? (i.checked ? '1' : '0') : i.value; });
+      f.querySelectorAll('input[name],textarea[name]').forEach((i) => { if (i.type === 'radio') { if (i.checked) body[i.name] = i.value; return; } body[i.name] = i.type === 'checkbox' ? (i.checked ? '1' : '0') : i.value; });
       act(f.querySelector('[type=submit]'), () => api('/settings', body), t('saved'));
     };
     document.getElementById('wa-test').onclick = (e) => act(e.target, () => api('/whatsapp-test', { to: document.getElementById('wa-to').value }), t('done'));
+    document.getElementById('sms-test').onclick = (e) => act(e.target, () => api('/sms-test', { to: document.getElementById('sms-to').value }), t('done'));
     document.getElementById('resync').onclick = (e) => act(e.target, async () => { const r = await api('/resync', {}); if (r.errors.length) toast(r.errors.join(' | '), true); return r; });
   },
 };
@@ -344,6 +400,24 @@ async function creatorModal(id) {
      <button class="btn ${c.status === 'approved' ? 'danger' : ''}" id="m-st">${c.status === 'approved' ? t('suspend') : t('activate')}</button><button class="btn primary" id="m-save">${t('save')}</button>`);
   dlg.querySelector('#m-save').onclick = (e) => act(e.target, () => api('/creators/' + id, { capacity_daily: dlg.querySelector('#m-cap').value, commission_pct: dlg.querySelector('#m-com').value, city: dlg.querySelector('#m-city').value })).then(() => dlg.close());
   dlg.querySelector('#m-st').onclick = (e) => act(e.target, () => api('/creators/' + id, { status: c.status === 'approved' ? 'suspended' : 'approved', capacity_daily: c.capacity_daily, commission_pct: c.commission_pct ?? '' })).then(() => dlg.close());
+}
+async function orderModal(id) {
+  let d; try { d = await api('/orders/' + id); } catch (e) { toast(e.message, true); return; }
+  const o = d.order, x = d.delivery, a = o.address || {};
+  const tl = [['created', o.created_at], ...d.prep.flatMap((p) => [[p.name + ' – ' + t('prep_accepted'), p.accepted_at], [p.name + ' – ' + t('prep_ready'), p.ready_at]]),
+    ['offered', x?.offered_at], ['assigned', x?.assigned_at], ['picked_up', x?.picked_at], ['on_way', x?.on_way_at], ['delivered', x?.delivered_at]];
+  const lbl = (k) => (ST[k] ? ST[k][1] : k === 'created' ? (LANG === 'he' ? 'הזמנה התקבלה' : 'Order received') : k);
+  modal(o.order_name, `
+    <p><b>${t('o_customer')}:</b> ${esc(o.customer_name || '')} · <span class="num">${esc(o.phone || '')}</span><br>${esc([a.address1, a.address2, a.city].filter(Boolean).join(', '))}${o.note ? `<br><b>${t('note')}:</b> ${esc(o.note)}` : ''}</p>
+    <h2>${t('o_items')}</h2>${d.prep.map((p) => `<div style="border-top:1px solid var(--line);padding:8px 0"><b>${esc(p.name)}</b> ${B(p.status === 'ready' ? 'ok' : p.status === 'accepted' ? 'info' : 'warn', t('prep_' + p.status))}
+      <span class="muted">${t('prep_time')}: ${p.prep_minutes} min · ${esc([p.pickup_address, p.city].filter(Boolean).join(', '))} · <span class="num">${esc(p.phone || '')}</span></span>
+      <ul style="margin:6px 0">${o.line_items.filter((l) => l.creator_id === p.creator_id).map((l) => `<li>${l.qty} × ${esc(l.title)}${l.variant && l.variant !== 'Default Title' ? ' (' + esc(l.variant) + ')' : ''}</li>`).join('')}</ul></div>`).join('') ||
+      `<ul>${o.line_items.map((l) => `<li>${l.qty} × ${esc(l.title)}</li>`).join('')}</ul>`}
+    ${x ? `<h2>${t('delivery')}</h2><p>${st(x.status)} ${x.courier_name ? `· <b>${esc(x.courier_name)}</b> <span class="num">${esc(x.courier_phone || '')}</span> ${esc(x.courier_vehicle || '')}` : ''} · ${ils(x.fee_cents)}</p>
+      ${d.offers.length ? `<p class="muted">${d.offers.map((f) => `${esc(f.name)}: ${esc({ sent: '…', accepted: '✓', taken: '–', declined: '✕', expired: '⌛' }[f.status] || f.status)}`).join(' · ')}</p>` : ''}
+      ${x.pickup_photo ? `<p><b>${t('o_photo')}</b><br><a href="${esc(x.pickup_photo)}" target="_blank"><img src="${esc(x.pickup_photo)}" alt="" style="max-width:220px;border-radius:10px"></a></p>` : ''}` : ''}
+    <h2>${t('o_timeline')}</h2><table>${tl.filter(([, v]) => v).map(([k, v]) => `<tr><td>${esc(lbl(k))}</td><td class="num">${day(v)}</td></tr>`).join('')}</table>`,
+    `<a class="btn" href="${STORE_ADMIN}/orders/${o.order_id}" target="_top">${t('o_open_shopify')}</a>`);
 }
 // Private documents are fetched with the session token and shown from memory (no public link).
 async function openDoc(btn, id) {
