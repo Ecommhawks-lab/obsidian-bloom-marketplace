@@ -10,7 +10,7 @@
   "build": { "command": "node scripts/build-ui.mjs" },
 
   // Hourly: start a new day for creator capacity (Israel time) and refresh tokens.
-  "triggers": { "crons": ["5 * * * *"] },
+  "triggers": { "crons": ["*/5 * * * *"] },
 
   // Public, non-secret values only. This repo is public.
   // Secrets (set in Cloudflare → Worker → Settings → Variables and Secrets):

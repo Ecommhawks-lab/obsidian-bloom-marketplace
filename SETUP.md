@@ -87,4 +87,20 @@ The app proxy and the privacy webhooks can only be set this way.
 - **Daily capacity.** If a creator sets one, the app counts their orders each day (Israel time). When the limit is reached, their products show as sold out, and they become available again after midnight.
 - **Stripe payouts.** Shopify checkout money lands in Shopify Payments, not Stripe. A Stripe transfer only works if your Stripe balance is topped up. Also check that Stripe Connect supports your platform's country before relying on it. "Mark as paid" (bank transfer or Bit) always works.
 - **Access tokens.** The app uses Shopify's expiring access tokens and refreshes them by itself every hour.
-- **Tests.** `npm install && npm test` runs 64 end-to-end checks against a mocked Shopify.
+- **Tests.** `npm install && npm test` runs 136 end-to-end checks against a mocked Shopify.
+
+## Deliveries: job offers, preparation, notifications (round 5)
+
+- **Job offers (tender).** A new order is offered to every approved courier who covers the city (any spelling, Hebrew or English: "תל אביב" = "תל אביב יפו" = "Tel Aviv") and has the vehicle the products need. The first to tap "accept" gets it; the others are told it was taken. If nobody accepts within *Settings → If nobody accepted after (minutes)* (default 10), the least busy matching courier gets it. Settings also has a *direct* mode (straight to the least busy courier).
+- **Orders page.** Everything for an order is on *Orders*: offer to couriers, assign by hand, change the step, see items, preparation, offers, pickup photo and the timeline.
+- **Creators.** Orders board (new → preparing → ready → picked up → delivered). "Accept" commits to the product's preparation time; the courier gets the ready time. Each product can have its own preparation time, which you approve or decline on *Product approval*.
+- **Couriers.** Offers, then the route strip: pickup card(s) → drop-off cards in driving order. Pickup needs a photo (emailed to the customer and linked on the Shopify shipping update). Steps: picked up → on the way → delivered. The customer sees "on its way" at pickup and "delivered" at the door (needs the `write_fulfillments` scope: release the app version with the updated `shopify.app.toml` and approve the new permission once).
+- **Notifications.** Every step goes to the personal area (bell + browser notifications while the page is open) and by email. Optional channels:
+
+| Secret / setting | For |
+|---|---|
+| `RESEND_API_KEY` + variable `NOTIFY_FROM` | Emails (creators, couriers, customers' pickup photo) |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` + *Settings → SMS* | SMS |
+| `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID` + *Settings → WhatsApp* | WhatsApp templates (new order, new delivery, job offer `mb_delivery_offer`: name, order, route, fee, day) |
+
+- **Cron.** Runs every 5 minutes (offer timeouts); the hourly jobs run once an hour.
