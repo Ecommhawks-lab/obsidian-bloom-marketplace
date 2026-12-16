@@ -215,3 +215,28 @@
 .mbp-step__row{display:flex;justify-content:space-between;gap:6px;align-items:center;flex-wrap:wrap}
 .mbp-step .mbp-actions{margin-top:auto}
 @media (max-width:640px){.mbp-board{grid-auto-columns:86vw}}
+
+/* ---------- round 6: calmer orders board (neutral columns, step bar, peek of the next column) ---------- */
+.mbp-help--board{margin:4px 0 0}
+.mbp-steps{display:flex;gap:6px;margin:10px 0 10px;position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0 6px}
+.mbp-steps__item{flex:1 1 0;min-width:0;border:0;background:none;padding:0;cursor:pointer;font:inherit;color:var(--muted);text-align:center}
+.mbp-steps__bar{display:block;height:4px;border-radius:4px;background:var(--line);margin:0 0 6px}
+.mbp-steps__lbl{display:block;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mbp-steps__lbl b{font-weight:700;color:var(--ink)}
+.mbp-steps__item.is-on{color:var(--ink);font-weight:600}
+.mbp-steps__item.is-on .mbp-steps__bar{background:var(--dot,#000)}
+.mbp-steps__item:focus-visible{outline:2px solid #000;outline-offset:3px;border-radius:6px}
+.mbp-steps__item--new,.mbp-bin--new{--dot:#D4A106}
+.mbp-steps__item--cooking,.mbp-bin--cooking{--dot:#2F80ED}
+.mbp-steps__item--ready,.mbp-bin--ready{--dot:#1F9D55}
+.mbp-steps__item--out,.mbp-bin--out{--dot:#7B61C9}
+.mbp-steps__item--done,.mbp-bin--done{--dot:#9E9E9E}
+.mbp .mbp-bin{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;min-height:0;align-self:start}
+.mbp-bin h2{flex-wrap:wrap}
+.mbp-bin__dot{width:10px;height:10px;border-radius:50%;background:var(--dot,#9E9E9E);flex:none}
+.mbp-bin__n{background:var(--soft);color:var(--ink)}
+.mbp-bin__pos{margin-inline-start:auto;font-size:12px;color:var(--muted);font-weight:400}
+.mbp-bin .mbp-ticket{border:1px solid var(--line);box-shadow:none}
+.mbp-empty--bin{padding:18px 10px;font-size:13.5px;border:1px dashed var(--line);border-radius:12px}
+.mbp-board{scroll-padding-inline:2px}
+@media (max-width:640px){.mbp-board{grid-auto-columns:82vw}}

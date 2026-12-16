@@ -498,4 +498,46 @@
       if (firstHit && box.tagName === 'SELECT') box.value = firstHit.value; // a city select follows the search
     });
   });
+
+  /* ---------- orders board: step bar follows the swipe, tap a step to jump, one-time swipe hint ---------- */
+  (function () {
+    var board = $('[data-board]');
+    if (!board) return;
+    var steps = $all('.mbp-steps__item');
+    var bins = $all('[data-bin]', board);
+    var key = 'mbp_board_step';
+    function setOn(k) {
+      steps.forEach(function (s) { s.classList.toggle('is-on', s.getAttribute('data-step') === k); });
+      try { sessionStorage.setItem(key, k); } catch (e) { /* private mode */ }
+    }
+    function go(k, smooth) {
+      var el = document.getElementById('mbp-bin-' + k);
+      if (!el) return;
+      var delta = el.getBoundingClientRect().right - board.getBoundingClientRect().right;
+      board.scrollBy({ left: delta, behavior: smooth ? 'smooth' : 'auto' });
+      setOn(k);
+    }
+    steps.forEach(function (s) {
+      s.addEventListener('click', function () { go(s.getAttribute('data-step'), true); });
+    });
+    if ('IntersectionObserver' in window) {
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) { if (en.isIntersecting && en.intersectionRatio > 0.6) setOn(en.target.getAttribute('data-bin')); });
+      }, { root: board, threshold: [0.6] });
+      bins.forEach(function (b) { io.observe(b); });
+    }
+    var start = board.getAttribute('data-start');
+    try { start = sessionStorage.getItem(key) || start; } catch (e) { /* ignore */ }
+    if (start && start !== (bins[0] && bins[0].getAttribute('data-bin'))) go(start, false);
+    var seen = false;
+    try { seen = localStorage.getItem('mbp_board_hint') === '1'; } catch (e) { seen = true; }
+    if (!seen && board.scrollWidth > board.clientWidth + 20) {
+      var dir = getComputedStyle(board).direction === 'rtl' ? -1 : 1;
+      setTimeout(function () {
+        board.scrollBy({ left: 70 * dir, behavior: 'smooth' });
+        setTimeout(function () { board.scrollBy({ left: -70 * dir, behavior: 'smooth' }); }, 650);
+      }, 700);
+      try { localStorage.setItem('mbp_board_hint', '1'); } catch (e) { /* ignore */ }
+    }
+  })();
 })();

@@ -274,6 +274,9 @@ export function creatorOrders(ctx, { orders }) {
   const groups = Object.fromEntries(cols.map(([k]) => [k, []]));
   for (const o of orders) groups[stepOf(o)].push(o);
   groups.done = groups.done.slice(0, 20);
+  // Open on the first step that has work in it.
+  const startStep = (['new', 'cooking', 'ready', 'out'].find((k) => groups[k].length)) || 'new';
+  const STEP_SHORT = { new: 'חדשות', cooking: 'בהכנה', ready: 'מוכן', out: 'בדרך', done: 'נמסרו' };
   const shipLabel = (o) => {
     const ds = o.delivery_status || 'unassigned';
     if (ds === 'unassigned' && o.offered_at) return badge(DELIVERY_STATUS, 'offered');
@@ -317,11 +320,14 @@ export function creatorOrders(ctx, { orders }) {
     </article>`;
   };
   return layout(ctx, { title: 'הזמנות', nav: 'creator', active: '/orders', data: { live: 'orders' }, body: `
-    <p class="mbp-help">כל הזמנה עוברת בין העמודות: מאשרים → מכינים → מסמנים "מוכן לאיסוף" → השליח/ה אוסף/ת ומוסר/ת. תקבלו התראה בכל שלב.</p>
-    <div class="mbp-board" role="list">
-      ${cols.map(([k, t, help]) => `<section class="mbp-bin mbp-bin--${k}" role="listitem" aria-label="${esc(t)}">
-        <h2>${t} <span class="mbp-bin__n mbp-num">${groups[k].length}</span></h2>${help ? `<p class="mbp-help">${help}</p>` : ''}
-        ${groups[k].length ? groups[k].map(card).join('') : '<div class="mbp-empty">אין כרגע</div>'}
+    <p class="mbp-help mbp-help--board">מאשרים → מכינים → מוכן לאיסוף → השליח/ה אוסף/ת ומוסר/ת. החליקו הצידה או בחרו שלב.</p>
+    <nav class="mbp-steps" aria-label="שלבי ההזמנה">
+      ${cols.map(([k], i) => `<button type="button" class="mbp-steps__item mbp-steps__item--${k}${k === startStep ? ' is-on' : ''}" data-step="${k}" aria-controls="mbp-bin-${k}"><span class="mbp-steps__bar" aria-hidden="true"></span><span class="mbp-steps__lbl">${STEP_SHORT[k]} <b class="mbp-num">${groups[k].length}</b></span></button>`).join('')}
+    </nav>
+    <div class="mbp-board" role="list" data-board data-start="${startStep}">
+      ${cols.map(([k, t, help], i) => `<section class="mbp-bin mbp-bin--${k}" id="mbp-bin-${k}" data-bin="${k}" role="listitem" aria-label="${esc(t)}">
+        <h2><span class="mbp-bin__dot" aria-hidden="true"></span>${t} <span class="mbp-bin__n mbp-num">${groups[k].length}</span><small class="mbp-bin__pos">${i + 1} מתוך ${cols.length}</small></h2>${help ? `<p class="mbp-help">${help}</p>` : ''}
+        ${groups[k].length ? groups[k].map(card).join('') : '<div class="mbp-empty mbp-empty--bin">אין הזמנות בשלב הזה</div>'}
       </section>`).join('')}
     </div>` });
 }
